@@ -1,65 +1,44 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200');
 
+/* ── Design Tokens ── */
 :root {
-  /* Colors - Design System */
-  --color-primary: #195de6;
-  --color-primary-rgb: 25, 93, 230;
+  --color-primary:       #195de6;
+  --color-primary-rgb:   25, 93, 230;
 
-  --color-bg-light: #f6f6f8;
-  --color-bg-dark: #111621;
+  --color-bg-light:      #f6f6f8;
+  --color-bg-dark:       #111621;
 
-  --color-slate-50: #f8fafc;
-  --color-slate-100: #f1f5f9;
-  --color-slate-200: #e2e8f0;
-  --color-slate-300: #cbd5e1;
-  --color-slate-400: #94a3b8;
-  --color-slate-500: #64748b;
-  --color-slate-600: #475569;
-  --color-slate-700: #334155;
-  --color-slate-800: #1e293b;
-  --color-slate-900: #0f172a;
+  --color-slate-50:      #f8fafc;
+  --color-slate-100:     #f1f5f9;
+  --color-slate-200:     #e2e8f0;
+  --color-slate-300:     #cbd5e1;
+  --color-slate-400:     #94a3b8;
+  --color-slate-500:     #64748b;
+  --color-slate-600:     #475569;
+  --color-slate-700:     #334155;
+  --color-slate-800:     #1e293b;
+  --color-slate-900:     #0f172a;
 
-  --color-white: #ffffff;
-  --color-black: #000000;
+  --color-white:         #ffffff;
+  --color-black:         #000000;
 
-  /* Status Colors (Badges) */
-  --color-success: #10b981;
-  /* emerald-500 */
-  --color-success-bg: #d1fae5;
-  /* emerald-100 */
-  --color-warning: #f59e0b;
-  /* amber-500 */
-  --color-warning-bg: #fef3c7;
-  /* amber-100 */
-  --color-danger: #ef4444;
-  /* red-500 */
-  --color-danger-bg: #fee2e2;
-  /* red-100 */
-  --color-info: #3b82f6;
-  /* blue-500 */
-  --color-info-bg: #dbeafe;
-  /* blue-100 */
+  /* Status */
+  --color-success:       #10b981;
+  --color-success-bg:    #d1fae5;
+  --color-warning:       #f59e0b;
+  --color-warning-bg:    #fef3c7;
+  --color-danger:        #ef4444;
+  --color-danger-bg:     #fee2e2;
+  --color-info:          #3b82f6;
+  --color-info-bg:       #dbeafe;
 
-  /* Typography */
-  --font-family: 'Inter', sans-serif;
-
-  /* Layout */
-  --sidebar-width: 16rem;
-  /* 64 * 0.25rem = 16rem (Tailwind w-64) */
+  --font-family:         'Inter', sans-serif;
+  --sidebar-width:       16rem;
 }
 
-/* Dark Mode Overrides (if enabled via .dark class on html) */
-.dark {
-  --color-bg-main: var(--color-bg-dark);
-}
-
-/* Resets & Base Styles */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+/* ── Resets ── */
+*, *::before, *::after { box-sizing: border-box; }
 
 body {
   margin: 0;
@@ -70,138 +49,32 @@ body {
   min-height: 100vh;
 }
 
-/* Material Symbols Utility */
+/* Material Symbols */
 .material-symbols-outlined {
-  font-variation-settings:
-    'FILL' 0,
-    'wght' 400,
-    'GRAD' 0,
-    'opsz' 24;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
   vertical-align: middle;
   user-select: none;
 }
 
-/* Utility Classes (mimicking Tailwind needed for layout) */
-.flex {
-  display: flex;
-}
+/* ── Layout Utilities (used by Layout.tsx) ── */
+.flex          { display: flex; }
+.flex-1        { flex: 1 1 0%; }
+.min-h-screen  { min-height: 100vh; }
+.bg-slate-50   { background-color: var(--color-slate-50); }
 
-.flex-col {
-  flex-direction: column;
-}
+/* Sidebar offset — desktop */
+.ml-64 { margin-left: var(--sidebar-width); }
 
-.items-center {
-  align-items: center;
-}
+/* Main content area */
+.p-8 { padding: 2rem; }
 
-.justify-center {
-  justify-content: center;
-}
-
-.justify-between {
-  justify-content: space-between;
-}
-
-.gap-2 {
-  gap: 0.5rem;
-}
-
-.gap-4 {
-  gap: 1rem;
-}
-
-.w-full {
-  width: 100%;
-}
-
-.h-full {
-  height: 100%;
-}
-
-.text-sm {
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-}
-
-.font-bold {
-  font-weight: 700;
-}
-
-.text-primary {
-  color: var(--color-primary);
-}
-
-.bg-white {
-  background-color: var(--color-white);
-}
-
-.rounded-lg {
-  border-radius: 0.5rem;
-}
-
-.shadow-sm {
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-}
-
-.flex-1 {
-  flex: 1 1 0%;
-}
-
-.p-8 {
-  padding: 2rem;
-}
-
-/* Sidebar-aware main offset (desktop) */
-.ml-64 {
-  margin-left: 16rem;
-}
-
-.min-h-screen {
-  min-height: 100vh;
-}
-
-.bg-slate-50 {
-  background-color: var(--color-slate-50);
-}
-
-.text-3xl {
-  font-size: 1.875rem;
-  line-height: 2.25rem;
-}
-
-.font-black {
-  font-weight: 900;
-}
-
-.tracking-tight {
-  letter-spacing: -0.025em;
-}
-
-.mb-8 {
-  margin-bottom: 2rem;
-}
-
-.mt-1 {
-  margin-top: 0.25rem;
-}
-
-.overflow-x-auto {
-  overflow-x: auto;
-}
-
-/* Responsive layout tweaks */
+/* ── Responsive ── */
 @media (max-width: 768px) {
-  /* Let content use full width beneath the sidebar on small screens */
-  .ml-64 {
-    margin-left: 0;
-  }
-
-  .p-8 {
-    padding: 1.25rem;
-  }
+  .ml-64 { margin-left: 0; }
+  .p-8   { padding: 1.25rem; }
 }
 
-/* Focus Ring */
+/* ── Focus Ring ── */
 button:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;

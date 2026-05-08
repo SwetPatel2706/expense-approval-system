@@ -1,0 +1,164 @@
+import { useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useAuthStore, MOCK_USERS } from '../store/useAuthStore';
+import './auth.css';
+
+interface LocationState {
+    from?: { pathname: string };
+}
+
+export default function SignInPage() {
+    const login = useAuthStore((s) => s.login);
+    const navigate = useNavigate();
+    const location = useLocation();
+
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+    const [rememberMe, setRememberMe] = useState(false);
+    const [error, setError] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setError('');
+        setIsLoading(true);
+        await new Promise((r) => setTimeout(r, 500));
+
+        const match = Object.values(MOCK_USERS).find(
+            (u) => u.email.toLowerCase() === email.toLowerCase()
+        );
+        if (match && password.length >= 6) {
+            login(match.id);
+            const from = (location.state as LocationState | null)?.from?.pathname ?? '/';
+            navigate(from, { replace: true });
+        } else {
+            setError('Invalid email or password. Try employee@example.com / any 6+ char password.');
+        }
+        setIsLoading(false);
+    };
+
+    return (
+        <div className="auth-page">
+            <div className="auth-bg-orb auth-bg-orb--top" />
+            <div className="auth-bg-orb auth-bg-orb--bottom" />
+
+            <main className="auth-card" role="main">
+                <header className="auth-header">
+                    <div className="auth-logo-icon">
+                        <span className="material-symbols-outlined">account_balance_wallet</span>
+                    </div>
+                    <h1 className="auth-brand">Nexus</h1>
+                    <p className="auth-tagline">Enterprise Expense Management System</p>
+                </header>
+
+                <form className="auth-form" onSubmit={handleSubmit} noValidate>
+                    {error && (
+                        <div className="auth-error" role="alert">
+                            <span className="material-symbols-outlined">error</span>
+                            <span>{error}</span>
+                        </div>
+                    )}
+
+                    <div className="auth-field">
+                        <label htmlFor="signin-email" className="auth-label">Email Address</label>
+                        <div className="auth-input-wrapper">
+                            <span className="material-symbols-outlined auth-input-icon">mail</span>
+                            <input
+                                id="signin-email"
+                                type="email"
+                                className="auth-input"
+                                placeholder="name@company.com"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                autoComplete="email"
+                                required
+                            />
+                        </div>
+                    </div>
+
+                    <div className="auth-field">
+                        <div className="auth-label-row">
+                            <label htmlFor="signin-password" className="auth-label">Password</label>
+                            <a href="#" className="auth-forgot">Forgot password?</a>
+                        </div>
+                        <div className="auth-input-wrapper">
+                            <span className="material-symbols-outlined auth-input-icon">lock</span>
+                            <input
+                                id="signin-password"
+                                type={showPassword ? 'text' : 'password'}
+                                className="auth-input auth-input--password"
+                                placeholder="••••••••"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                autoComplete="current-password"
+                                required
+                            />
+                            <button
+                                type="button"
+                                className="auth-toggle-visibility"
+                                onClick={() => setShowPassword((v) => !v)}
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                <span className="material-symbols-outlined">
+                                    {showPassword ? 'visibility_off' : 'visibility'}
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="auth-remember">
+                        <input
+                            id="remember-me"
+                            type="checkbox"
+                            className="auth-checkbox"
+                            checked={rememberMe}
+                            onChange={(e) => setRememberMe(e.target.checked)}
+                        />
+                        <label htmlFor="remember-me" className="auth-remember-label">
+                            Remember me for 30 days
+                        </label>
+                    </div>
+
+                    <button
+                        type="submit"
+                        className="auth-btn-primary"
+                        disabled={isLoading}
+                        id="signin-submit-btn"
+                    >
+                        {isLoading ? <span className="auth-spinner" /> : 'Sign In'}
+                    </button>
+                </form>
+
+                <div className="auth-divider">
+                    <div className="auth-divider-line" />
+                    <span className="auth-divider-text">Or continue with</span>
+                    <div className="auth-divider-line" />
+                </div>
+
+                <div className="auth-sso">
+                    <button type="button" className="auth-sso-btn" id="signin-google-btn">
+                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                        </svg>
+                        Google
+                    </button>
+                    <button type="button" className="auth-sso-btn" id="signin-microsoft-btn">
+                        <span className="material-symbols-outlined" style={{ color: '#00a4ef' }}>grid_view</span>
+                        Microsoft
+                    </button>
+                </div>
+
+                <footer className="auth-footer">
+                    <p className="auth-footer-text">
+                        Don't have an account?{' '}
+                        <Link to="/register" className="auth-link">Create an account</Link>
+                    </p>
+                </footer>
+            </main>
+        </div>
+    );
+}

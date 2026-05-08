@@ -1,5 +1,5 @@
-import { NavLink } from 'react-router-dom';
-import { useAuthStore, MOCK_USERS } from '../store/useAuthStore';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../store/useAuthStore';
 import clsx from 'clsx';
 import './Sidebar.css';
 
@@ -9,32 +9,48 @@ type SidebarProps = {
 };
 
 export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
-    const { user, login } = useAuthStore();
+    const { user, logout } = useAuthStore();
+    const navigate = useNavigate();
 
-    const handleSwitchUser = (userId: string) => {
-        login(userId);
-        window.location.reload(); // Simple reload to refresh app state entirely
+    const handleLogout = () => {
+        logout();
+        navigate('/login', { replace: true });
     };
 
     if (!user) return null;
 
     const isManagerOrAdmin = user.role === 'MANAGER' || user.role === 'ADMIN';
+    const isAdmin = user.role === 'ADMIN';
+
+    // Derive display name from email
+    const displayName = user.email.split('@')[0]
+        .replace(/[._-]/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+    const roleLabel: Record<string, string> = {
+        EMPLOYEE: 'Employee',
+        MANAGER: 'Manager',
+        ADMIN: 'Administrator',
+    };
 
     return (
         <aside className={clsx('sidebar', isOpen && 'sidebar--open')}>
+            {/* Brand Header */}
             <div className="sidebar-header">
                 <div className="brand-icon">
                     <span className="material-symbols-outlined">payments</span>
                 </div>
                 <div className="brand-text">
-                    <h1>SaaS Corp</h1>
+                    <h1>Nexus</h1>
                     <p>Expense Portal</p>
                 </div>
             </div>
 
+            {/* Navigation */}
             <nav className="sidebar-nav">
                 <NavLink
                     to="/"
+                    end
                     className={({ isActive }) => clsx('nav-link', isActive && 'active')}
                     onClick={onClose}
                 >
@@ -61,30 +77,40 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                         <span className="label">Approvals</span>
                     </NavLink>
                 )}
+
+                {isAdmin && (
+                    <>
+                        <div className="nav-section-label">Administration</div>
+                        <NavLink
+                            to="/admin/users"
+                            className={({ isActive }) => clsx('nav-link', isActive && 'active')}
+                            onClick={onClose}
+                        >
+                            <span className="material-symbols-outlined icon">manage_accounts</span>
+                            <span className="label">User Management</span>
+                        </NavLink>
+                    </>
+                )}
             </nav>
 
+            {/* Footer: User Card + Logout */}
             <div className="sidebar-footer">
                 <div className="user-card">
-                    {/* Simple User Switcher Logic: Hover to reveal options */}
-                    <div className="user-switcher">
-                        {Object.values(MOCK_USERS).map((u) => (
-                            <button
-                                key={u.id}
-                                className="switcher-item"
-                                onClick={() => handleSwitchUser(u.id)}
-                            >
-                                {u.role} ({u.email})
-                            </button>
-                        ))}
-                    </div>
-
                     <div className="user-avatar">
                         <span className="material-symbols-outlined">person</span>
                     </div>
                     <div className="user-info">
-                        <div className="user-name">{user.email.split('@')[0]}</div>
-                        <div className="user-role">{user.role}</div>
+                        <div className="user-name">{displayName}</div>
+                        <div className="user-role">{roleLabel[user.role] ?? user.role}</div>
                     </div>
+                    <button
+                        className="sidebar-logout-btn"
+                        onClick={handleLogout}
+                        title="Sign out"
+                        aria-label="Sign out"
+                    >
+                        <span className="material-symbols-outlined">logout</span>
+                    </button>
                 </div>
             </div>
         </aside>

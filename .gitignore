@@ -25,4 +25,10 @@ pnpm-debug.log*
 .idea
 .vscode/*
 !.vscode/extensions.json
+.agents/
+.stitch/
+skills.json
+skills-lock.json
 
+# Documentation
+.docs/

@@ -1,12 +1,14 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { RequireAuth } from './components/RequireAuth';
-import AuthPage from './pages/AuthPage';
+import SignInPage from './pages/SignInPage';
+import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import ExpensesPage from './pages/ExpensesPage';
 import CreateExpensePage from './pages/CreateExpensePage';
 import ExpenseDetailPage from './pages/ExpenseDetailPage';
 import ApprovalsPage from './pages/ApprovalsPage';
+import AdminInviteUsersPage from './pages/AdminInviteUsersPage';
 import { ToastContainer } from './components/Toast';
 
 function App() {
@@ -14,7 +16,9 @@ function App() {
         <>
             <ToastContainer />
             <Routes>
-                <Route path="/login" element={<AuthPage />} />
+                {/* Public auth routes */}
+                <Route path="/login" element={<SignInPage />} />
+                <Route path="/register" element={<RegisterPage />} />
 
                 {/* Protected Routes */}
                 <Route element={<RequireAuth />}>
@@ -27,6 +31,11 @@ function App() {
                         {/* Manager/Admin Only */}
                         <Route element={<RequireAuth allowedRoles={['MANAGER', 'ADMIN']} />}>
                             <Route path="/approvals" element={<ApprovalsPage />} />
+                        </Route>
+
+                        {/* Admin Only */}
+                        <Route element={<RequireAuth allowedRoles={['ADMIN']} />}>
+                            <Route path="/admin/users" element={<AdminInviteUsersPage />} />
                         </Route>
                     </Route>
                 </Route>
