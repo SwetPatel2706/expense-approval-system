@@ -39,9 +39,9 @@ async function main() {
         },
     });
 
-    const employeeAuth: AuthContext = { userId: employee.id, role: "EMPLOYEE", companyId };
-    const managerAuth: AuthContext = { userId: manager.id, role: "MANAGER", companyId };
-    const adminAuth: AuthContext = { userId: admin.id, role: "ADMIN", companyId };
+    const employeeAuth: AuthContext = { userId: employee.id, email: employee.email, role: "EMPLOYEE", companyId };
+    const managerAuth: AuthContext = { userId: manager.id, email: manager.email, role: "MANAGER", companyId };
+    const adminAuth: AuthContext = { userId: admin.id, email: admin.email, role: "ADMIN", companyId };
 
     // 2. Create Expense
     console.log("Creating expense...");

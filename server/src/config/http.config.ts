@@ -5,7 +5,6 @@ export const httpConfig = {
   bodyLimit: "1mb",
   requestTimeoutMs: 10_000,
   cors: {
-    origin: "*",  // later restrict per env
-    credentials: true,
+    origin: "*",  // restrict per env when credentials are needed
   },
 };

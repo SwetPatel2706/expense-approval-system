@@ -1,42 +1,63 @@
 // server/prisma/seed.js
 import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
+const BCRYPT_ROUNDS = 10;
+
 async function main() {
+  // Hash the shared demo password once
+  const passwordHash = await bcrypt.hash('password123', BCRYPT_ROUNDS);
+
   // -----------------------------
   // Seed Users (idempotent)
   // -----------------------------
   await prisma.user.upsert({
     where: { id: 'user-1' },
-    update: {},
+    update: { passwordHash },
     create: {
       id: 'user-1',
       email: 'employee@example.com',
+      firstName: 'Emma',
+      lastName: 'Employee',
+      passwordHash,
       role: 'EMPLOYEE',
       companyId: 'company-0001',
+      createdBy: 'system',
+      updatedBy: 'system',
     },
   });
 
   await prisma.user.upsert({
     where: { id: 'user-2' },
-    update: {},
+    update: { passwordHash },
     create: {
       id: 'user-2',
       email: 'manager@example.com',
+      firstName: 'Mark',
+      lastName: 'Manager',
+      passwordHash,
       role: 'MANAGER',
       companyId: 'company-0001',
+      createdBy: 'system',
+      updatedBy: 'system',
     },
   });
 
   await prisma.user.upsert({
     where: { id: 'user-3' },
-    update: {},
+    update: { passwordHash },
     create: {
       id: 'user-3',
       email: 'admin@example.com',
+      firstName: 'Alice',
+      lastName: 'Admin',
+      passwordHash,
       role: 'ADMIN',
       companyId: 'company-0001',
+      createdBy: 'system',
+      updatedBy: 'system',
     },
   });
 
@@ -54,6 +75,8 @@ async function main() {
       status: 'PENDING',
       userId: 'user-1',
       companyId: 'company-0001',
+      createdBy: 'user-1',
+      updatedBy: 'user-1',
     },
   });
 
@@ -68,6 +91,8 @@ async function main() {
       status: 'PENDING',
       userId: 'user-1',
       companyId: 'company-0001',
+      createdBy: 'user-1',
+      updatedBy: 'user-1',
     },
   });
 
@@ -82,6 +107,8 @@ async function main() {
       status: 'PENDING',
       userId: 'user-1',
       companyId: 'company-0001',
+      createdBy: 'user-1',
+      updatedBy: 'user-1',
     },
   });
 
