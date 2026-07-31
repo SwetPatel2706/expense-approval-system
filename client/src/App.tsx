@@ -10,6 +10,7 @@ import ExpenseDetailPage from './pages/ExpenseDetailPage';
 import ApprovalsPage from './pages/ApprovalsPage';
 import AdminInviteUsersPage from './pages/AdminInviteUsersPage';
 import { ToastContainer } from './components/Toast';
+import LandingPage from './pages/LandingPage';
 
 function App() {
     return (
@@ -19,11 +20,12 @@ function App() {
                 {/* Public auth routes */}
                 <Route path="/login" element={<SignInPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                <Route path="/" element={<LandingPage />} />
 
                 {/* Protected Routes */}
                 <Route element={<RequireAuth />}>
                     <Route element={<Layout />}>
-                        <Route path="/" element={<DashboardPage />} />
+                        <Route path="/dashboard" element={<DashboardPage />} />
                         <Route path="/expenses" element={<ExpensesPage />} />
                         <Route path="/expenses/new" element={<CreateExpensePage />} />
                         <Route path="/expenses/:id" element={<ExpenseDetailPage />} />

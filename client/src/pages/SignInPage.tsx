@@ -44,7 +44,7 @@ export default function SignInPage() {
             }
 
             login(data.user, data.token);
-            const from = (location.state as LocationState | null)?.from?.pathname ?? '/';
+            const from = (location.state as LocationState | null)?.from?.pathname ?? '/dashboard';
             navigate(from, { replace: true });
         } catch {
             setError('Unable to reach the server. Please try again.');

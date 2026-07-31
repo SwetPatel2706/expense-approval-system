@@ -36,7 +36,7 @@ export default function AuthPage() {
             login(data.user, data.token);
 
             const state = location.state as LocationState | null;
-            const from = state?.from?.pathname ?? '/';
+            const from = state?.from?.pathname ?? '/dashboard';
             navigate(from, { replace: true });
         } catch {
             setError('Unable to connect to server');
