@@ -1,6 +1,13 @@
 // server/src/db.ts
-import 'dotenv/config';  // Must be imported FIRST to load environment variables
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Load .env.local and .env before checking variables
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+
 import { PrismaClient } from '@prisma/client';
+
 
 // Validate DATABASE_URL is set
 if (!process.env.DATABASE_URL) {

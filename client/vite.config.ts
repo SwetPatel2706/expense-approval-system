@@ -14,6 +14,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
+      '/auth': {
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5000',
+        changeOrigin: true
+      },
       '/expenses': {
         target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5000',
         changeOrigin: true

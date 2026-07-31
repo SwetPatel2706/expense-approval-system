@@ -1,7 +1,13 @@
 // server/src/config/env.config.ts
 
+import dotenv from "dotenv";
+import path from "path";
 import { z } from "zod";
 import { getEnv } from "./get-env.js";
+
+// Load .env.local or .env if present
+dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
+dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]),
@@ -24,4 +30,3 @@ export const env = envSchema.parse({
   GITHUB_CLIENT_SECRET: process.env["GITHUB_CLIENT_SECRET"],
   GITHUB_CALLBACK_URL: process.env["GITHUB_CALLBACK_URL"],
 });
-

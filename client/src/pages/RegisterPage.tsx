@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
+import { useToastStore } from '../store/useToastStore';
+import { ENABLE_OAUTH } from '../config/features';
 import './auth.css';
 
 type PasswordStrength = 'none' | 'weak' | 'fair' | 'strong' | 'very-strong';
@@ -26,6 +28,7 @@ const STRENGTH_BARS: Record<PasswordStrength, number> = {
 export default function RegisterPage() {
     const login = useAuthStore((s) => s.login);
     const navigate = useNavigate();
+    const addToast = useToastStore((s) => s.addToast);
 
     const [fullName, setFullName] = useState('');
     const [email, setEmail] = useState('');
@@ -36,6 +39,7 @@ export default function RegisterPage() {
     const [isLoading, setIsLoading] = useState(false);
 
     const strength = getPasswordStrength(password);
+    const handleOAuthClick = () => addToast('Social sign-in is coming soon.', 'info');
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -172,14 +176,14 @@ export default function RegisterPage() {
                     </button>
                 </form>
 
-                <div className="auth-divider">
+                {ENABLE_OAUTH && <div className="auth-divider">
                     <div className="auth-divider-line" />
                     <span className="auth-divider-text">OR</span>
                     <div className="auth-divider-line" />
-                </div>
+                </div>}
 
-                <div className="auth-sso">
-                    <button type="button" className="auth-sso-btn" id="register-google-btn">
+                {ENABLE_OAUTH && <div className="auth-sso">
+                    <button type="button" className="auth-sso-btn" id="register-google-btn" onClick={handleOAuthClick}>
                         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
                             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
                             <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
@@ -188,7 +192,7 @@ export default function RegisterPage() {
                         </svg>
                         Sign up with Google
                     </button>
-                </div>
+                </div>}
 
                 <footer className="auth-footer">
                     <p className="auth-footer-text">
