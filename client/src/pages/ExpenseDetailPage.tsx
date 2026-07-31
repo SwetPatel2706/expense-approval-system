@@ -60,14 +60,14 @@ export default function ExpenseDetailPage() {
                         navigate('/expenses');
                     } else if (inner.status === 403) {
                         addToast('Access denied', 'error');
-                        navigate('/expenses');
+                        navigate('/expenses', { replace: true });
                     } else {
                         addToast('Failed to load expense', 'error');
                     }
                 }
             } else if (apiErr.status === 403) {
                 addToast('Access denied', 'error');
-                navigate('/expenses');
+                navigate('/expenses', { replace: true });
             } else {
                 // Other errors from history endpoint: try plain expense as a best-effort fallback.
                 try {
