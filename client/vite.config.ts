@@ -15,15 +15,15 @@ export default defineConfig({
   server: {
     proxy: {
       '/auth': {
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5000',
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5001',
         changeOrigin: true
       },
       '/expenses': {
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5000',
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5001',
         changeOrigin: true
       },
       '/approvals': {
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5000',
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5001',
         changeOrigin: true
       }
     }

@@ -50,9 +50,30 @@ export default function RegisterPage() {
         if (!termsAccepted)        { setError('Please accept the Terms of Service to continue.'); return; }
 
         setIsLoading(true);
-        await new Promise((r) => setTimeout(r, 600));
-        login('user-1');
-        navigate('/', { replace: true });
+
+        try {
+            // TODO: Replace with a real /auth/register endpoint when available
+            const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+            const res = await fetch(`${base}/auth/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password }),
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                setError(data.message ?? 'Registration failed.');
+                setIsLoading(false);
+                return;
+            }
+
+            login(data.user, data.token);
+            navigate('/', { replace: true });
+        } catch {
+            setError('Unable to reach the server. Please try again.');
+        }
+        setIsLoading(false);
     };
 
     return (

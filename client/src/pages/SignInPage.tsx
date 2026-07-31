@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useAuthStore, MOCK_USERS } from '../store/useAuthStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { useToastStore } from '../store/useToastStore';
 import { ENABLE_OAUTH } from '../config/features';
 import './auth.css';
@@ -26,17 +26,28 @@ export default function SignInPage() {
         e.preventDefault();
         setError('');
         setIsLoading(true);
-        await new Promise((r) => setTimeout(r, 500));
 
-        const match = Object.values(MOCK_USERS).find(
-            (u) => u.email.toLowerCase() === email.toLowerCase()
-        );
-        if (match && password.length >= 6) {
-            login(match.id);
+        try {
+            const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+            const res = await fetch(`${base}/auth/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password }),
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                setError(data.message ?? 'Invalid email or password.');
+                setIsLoading(false);
+                return;
+            }
+
+            login(data.user, data.token);
             const from = (location.state as LocationState | null)?.from?.pathname ?? '/';
             navigate(from, { replace: true });
-        } else {
-            setError('Invalid email or password. Try employee@example.com / any 6+ char password.');
+        } catch {
+            setError('Unable to reach the server. Please try again.');
         }
         setIsLoading(false);
     };
