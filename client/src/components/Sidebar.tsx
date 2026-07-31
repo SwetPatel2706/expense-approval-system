@@ -49,7 +49,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
             {/* Navigation */}
             <nav className="sidebar-nav">
                 <NavLink
-                    to="/"
+                    to="/dashboard"
                     end
                     className={({ isActive }) => clsx('nav-link', isActive && 'active')}
                     onClick={onClose}
