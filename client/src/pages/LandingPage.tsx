@@ -21,7 +21,7 @@ export default function LandingPage(_: LandingPageProps) {
                     <span className="landing-brand-mark"><Sparkles size={17} /></span>
                     <span>Nexus</span>
                 </Link>
-                <nav className={menuOpen ? 'landing-links landing-links--open' : 'landing-links'}>
+                <nav id="landing-nav-menu" className={menuOpen ? 'landing-links landing-links--open' : 'landing-links'}>
                     <a href="#product" onClick={() => setMenuOpen(false)}>Product</a>
                     <a href="#features" onClick={() => setMenuOpen(false)}>Features</a>
                     <a href="#security" onClick={() => setMenuOpen(false)}>Enterprise</a>
@@ -30,7 +30,14 @@ export default function LandingPage(_: LandingPageProps) {
                 <div className="landing-actions">
                     <Link className="landing-login" to="/login">Log in</Link>
                     <Link className="landing-button landing-button--small" to="/register">Get started <ArrowRight size={16} /></Link>
-                    <button className="landing-menu" onClick={() => setMenuOpen((value) => !value)} aria-label="Toggle navigation">
+                    <button
+                        type="button"
+                        className="landing-menu"
+                        onClick={() => setMenuOpen((value) => !value)}
+                        aria-expanded={menuOpen}
+                        aria-controls="landing-nav-menu"
+                        aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                    >
                         {menuOpen ? <X size={22} /> : <Menu size={22} />}
                     </button>
                 </div>

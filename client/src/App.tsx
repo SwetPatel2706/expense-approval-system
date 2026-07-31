@@ -11,8 +11,10 @@ import ApprovalsPage from './pages/ApprovalsPage';
 import AdminInviteUsersPage from './pages/AdminInviteUsersPage';
 import { ToastContainer } from './components/Toast';
 import LandingPage from './pages/LandingPage';
+import { useAuthStore } from './store/useAuthStore';
 
 function App() {
+    const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
     return (
         <>
             <ToastContainer />
@@ -42,7 +44,7 @@ function App() {
                     </Route>
                 </Route>
 
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<Navigate to={isAuthenticated ? '/dashboard' : '/'} replace />} />
             </Routes>
         </>
     );

@@ -69,7 +69,7 @@ export default function RegisterPage() {
             }
 
             login(data.user, data.token);
-            navigate('/', { replace: true });
+            navigate('/dashboard', { replace: true });
         } catch {
             setError('Unable to reach the server. Please try again.');
         }
