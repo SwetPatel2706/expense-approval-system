@@ -138,6 +138,18 @@ test("concurrent submits and approvals succeed exactly once", async () => {
   assert.equal(detail.body.approvalSteps[0].actions.length, 1);
 });
 
+test("amounts are stored exactly, with the decimals their currency uses", async () => {
+  const { employee } = await createCompany();
+  for (const [amount, currency] of [[0.07, "USD"], [1.15, "EUR"], [999999999.99, "INR"], [1500, "JPY"], [1.234, "KWD"]]) {
+    const { body } = await api("POST", "/expenses", { as: employee, body: { amount, currency, category: "Travel" } });
+    assert.equal(body.amount, String(amount));
+  }
+
+  // Changing only the currency must not leave decimals it doesn't have
+  const { id } = await createDraft(employee, { amount: 10.5 });
+  assert.equal((await api("PATCH", `/expenses/${id}`, { as: employee, body: { currency: "JPY" } })).status, 400);
+});
+
 test("companies are isolated from each other", async () => {
   const a = await createCompany();
   const b = await createCompany();
@@ -156,6 +168,8 @@ test("invalid expense input is rejected", async () => {
     { ...valid, amount: 1.234 },
     { ...valid, amount: "10" },
     { ...valid, currency: "$$$" },
+    { ...valid, currency: "ZZZ" },
+    { ...valid, currency: "JPY", amount: 10.55 },
     { ...valid, category: "  " },
   ];
   for (const body of invalid) {

@@ -1,5 +1,6 @@
 // server/src/schemas/auth.schema.ts
 import { z } from "zod";
+import { companyNameSchema } from "./company.schema.js";
 
 export const emailSchema = z.string().trim().toLowerCase().email("Invalid email address").max(254);
 
@@ -17,6 +18,7 @@ export const loginSchema = z.object({
 });
 
 export const registerSchema = z.object({
+  companyName: companyNameSchema.optional(),
   firstName: nameSchema,
   lastName: z.string().trim().max(100).optional(),
   email: emailSchema,

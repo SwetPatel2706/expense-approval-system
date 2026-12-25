@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import jwt from "jsonwebtoken";
 
-import { act, api, createCompany, createDraft, createSubmitted, createUser, pendingIds, prisma, PASSWORD, uniqueEmail, uniqueId } from "./helpers.js";
+import { act, api, createCompany, createDraft, newCompanyId, createSubmitted, createUser, pendingIds, prisma, PASSWORD, uniqueEmail } from "./helpers.js";
 
 const setUser = (id: string, as: { token: string }, body: unknown) =>
   api("PATCH", `/users/${id}`, { as, body });
@@ -56,7 +56,7 @@ test("an invite is refused if its sender lost admin rights by any other route", 
 
 test("two admins who demote each other at once leave one admin", async () => {
   for (let i = 0; i < 10; i++) {
-    const companyId = `company-${uniqueId()}`;
+    const companyId = await newCompanyId();
     const [a, b] = await Promise.all([createUser("ADMIN", companyId), createUser("ADMIN", companyId)]);
     const results = await Promise.all([
       setUser(b.id, a, { role: "EMPLOYEE" }),
@@ -68,7 +68,7 @@ test("two admins who demote each other at once leave one admin", async () => {
 });
 
 test("without a manager, expenses go straight to an admin", async () => {
-  const companyId = `company-${uniqueId()}`;
+  const companyId = await newCompanyId();
   const [employee, admin] = await Promise.all([
     createUser("EMPLOYEE", companyId),
     createUser("ADMIN", companyId),

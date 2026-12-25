@@ -21,21 +21,32 @@ after(async () => {
 export const PASSWORD = "correct-horse-1";
 const passwordHash = bcrypt.hashSync(PASSWORD, 4);
 
-export const uniqueId = () => randomUUID();
 export const uniqueEmail = () => `${randomUUID()}@example.test`;
 
 export type TestUser = SafeUser & { token: string };
 
 /** Creates a user directly in the database and signs a token for them. */
 export async function createUser(role: Role, companyId: string): Promise<TestUser> {
-  const user = await prisma.user.create({
-    data: { email: uniqueEmail(), firstName: role, passwordHash, role, companyId },
+  const { company, ...user } = await prisma.user.create({
+    data: {
+      email: uniqueEmail(),
+      firstName: role,
+      passwordHash,
+      role,
+      companyId,
+    },
+    include: { company: true },
   });
-  return { ...user, token: signToken(user) };
+  const safeUser = { ...user, companyName: company.name };
+  return { ...safeUser, token: signToken(safeUser) };
+}
+
+export async function newCompanyId(): Promise<string> {
+  return (await prisma.company.create({ data: { name: "Test Co" } })).id;
 }
 
 export async function createCompany() {
-  const companyId = `company-${uniqueId()}`;
+  const companyId = await newCompanyId();
   const [employee, manager, admin] = await Promise.all([
     createUser("EMPLOYEE", companyId),
     createUser("MANAGER", companyId),

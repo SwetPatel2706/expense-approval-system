@@ -7,6 +7,7 @@ import { getApprovalSteps } from "../config/approval-flow.config.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
 import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
+import { recordAudit } from "./audit.service.js";
 
 /**
  * Locks the company's active admins and returns their ids.
@@ -60,18 +61,18 @@ export async function planApprovalSteps(tx: Prisma.TransactionClient, auth: Auth
 
 /**
  * After a manager leaves or changes role, moves expenses that no remaining
- * manager can approve on to the admin step. Returns the affected expense ids.
+ * manager can approve on to the admin step.
  */
 export async function skipUnstaffedManagerSteps(
   tx: Prisma.TransactionClient,
   auth: AuthContext
-): Promise<string[]> {
+): Promise<void> {
   const managers = await tx.user.findMany({
     where: { companyId: auth.companyId, role: "MANAGER", deletedAt: null },
     select: { id: true },
     take: 2,
   });
-  if (managers.length > 1) return [];
+  if (managers.length > 1) return;
 
   // A sole manager still can't approve an expense of their own
   const soleManagerId = managers[0]?.id ?? null;
@@ -82,7 +83,7 @@ export async function skipUnstaffedManagerSteps(
       AND "currentApproverRole" = 'MANAGER'
       AND (${soleManagerId}::text IS NULL OR "userId" = ${soleManagerId}::text)
     ORDER BY "id" FOR NO KEY UPDATE`;
-  if (stuck.length === 0) return [];
+  if (stuck.length === 0) return;
 
   const ids = stuck.map((row) => row.id);
   const now = new Date();
@@ -99,5 +100,9 @@ export async function skipUnstaffedManagerSteps(
     FROM "ApprovalStep" s
     WHERE s."expenseId" = e."id" AND s."deletedAt" IS NULL
       AND s."approverRole" = 'ADMIN' AND e."id" = ANY(${ids})`;
-  return ids;
+  await recordAudit(
+    tx,
+    auth,
+    ...ids.map((entityId) => ({ action: "expense.manager_step_skipped" as const, entityId }))
+  );
 }

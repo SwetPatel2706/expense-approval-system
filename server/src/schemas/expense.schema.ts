@@ -1,17 +1,17 @@
 // server/src/schemas/expense.schema.ts
 import { z } from "zod";
+import { isCurrency } from "../services/money.js";
 
 export const createExpenseSchema = z.object({
   amount: z
     .number()
     .positive("Amount must be greater than 0")
-    .max(999_999_999.99, "Amount is too large")
-    .multipleOf(0.01, "Amount can have at most 2 decimal places"),
+    .max(999_999_999.99, "Amount is too large"), // decimals depend on the currency, see money.ts
   currency: z
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z]{3}$/, "Currency must be a 3-letter ISO code"),
+    .refine(isCurrency, "Currency must be a 3-letter ISO code"),
   category: z.string().trim().min(1, "Category is required").max(50),
 });
 

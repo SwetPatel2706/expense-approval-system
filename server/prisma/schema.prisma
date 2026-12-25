@@ -12,6 +12,35 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Company {
+  id        String       @id @default(uuid())
+  name      String
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  users     User[]
+  expenses  Expense[]
+  invites   UserInvite[]
+  auditLog  AuditLog[]
+}
+
+/// Who did what, and when. Rows are only ever added. `data` holds the details
+/// of the change, such as the old and new role.
+model AuditLog {
+  id         String   @id @default(uuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id])
+  actorId    String
+  actor      User     @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  data       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([entityId, createdAt])
+}
+
 model User {
   id              String           @id @default(uuid())
   email           String           @unique
@@ -26,6 +55,8 @@ model User {
   expenses        Expense[]
   approvalActions ApprovalAction[]
   sentInvites     UserInvite[]
+  company         Company          @relation(fields: [companyId], references: [id])
+  auditLog        AuditLog[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   deletedAt       DateTime?
@@ -46,6 +77,7 @@ model UserInvite {
   tokenHash   String    @unique
   expiresAt   DateTime
   acceptedAt  DateTime?
+  company     Company   @relation(fields: [companyId], references: [id])
   invitedById String
   invitedBy   User      @relation(fields: [invitedById], references: [id])
   createdAt   DateTime  @default(now())
@@ -56,7 +88,8 @@ model UserInvite {
 
 model Expense {
   id                  String         @id @default(uuid())
-  amount              Decimal
+  /// Three decimals cover every currency in ISO 4217 that is in everyday use
+  amount              Decimal        @db.Decimal(18, 3)
   currency            String
   category            String
   status              ExpenseStatus  @default(PENDING)
@@ -69,6 +102,7 @@ model Expense {
   userId              String
   companyId           String
   user                User           @relation(fields: [userId], references: [id])
+  company             Company        @relation(fields: [companyId], references: [id])
   approvalSteps       ApprovalStep[]
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
@@ -117,9 +151,9 @@ model ApprovalAction {
   createdBy   String?
   updatedBy   String?
   deletedBy   String?
-  // TODO: [PERF] Consider adding @@index([actorUserId]) if querying by actor becomes frequent
 
   @@index([stepId])
+  @@index([actorUserId])
 }
 
 enum Role {

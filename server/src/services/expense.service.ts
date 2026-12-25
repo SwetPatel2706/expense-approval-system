@@ -5,10 +5,13 @@ import type { AuthContext } from "../auth.types.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
 import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
+import { assertAmountFitsCurrency } from "./money.js";
 import type { CreateExpenseBody, UpdateExpenseBody } from "../schemas/expense.schema.js";
 
 /** Create a new draft expense for the authenticated user. */
 export async function createExpense(data: CreateExpenseBody, auth: AuthContext): Promise<Expense> {
+  assertAmountFitsCurrency(data.amount, data.currency);
+
   return prisma.expense.create({
     data: {
       amount: data.amount,
@@ -28,6 +31,19 @@ export async function updateExpense(
   data: UpdateExpenseBody,
   auth: AuthContext
 ): Promise<Expense> {
+  if (data.amount !== undefined || data.currency !== undefined) {
+    const current = await prisma.expense.findFirst({
+      where: { id, companyId: auth.companyId, userId: auth.userId, deletedAt: null },
+      select: { amount: true, currency: true },
+    });
+    if (current) {
+      assertAmountFitsCurrency(
+        data.amount ?? current.amount.toNumber(),
+        data.currency ?? current.currency
+      );
+    }
+  }
+
   await changeOwnExpense(prisma, id, "DRAFT", { ...data, updatedBy: auth.userId }, auth);
   return prisma.expense.findUniqueOrThrow({ where: { id } });
 }

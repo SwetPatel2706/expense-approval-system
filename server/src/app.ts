@@ -9,6 +9,7 @@ import { ERROR_CODE } from "./errors/error-codes.js";
 import authRoutes from "./routes/auth.routes.js";
 import expenseRoutes from "./routes/expenses.routes.js";
 import approvalRoutes from "./routes/approvals.routes.js";
+import companyRoutes from "./routes/company.routes.js";
 import userRoutes from "./routes/users.routes.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { authMiddleware } from "./middlewares/auth.middleware.js";
@@ -34,6 +35,7 @@ app.use("/auth", authRoutes);
 // Protected routes — JWT required
 app.use("/expenses", authMiddleware, expenseRoutes);
 app.use("/approvals", authMiddleware, approvalRoutes);
+app.use("/company", authMiddleware, companyRoutes);
 app.use("/users", authMiddleware, userRoutes);
 
 app.use((_req, _res) => {

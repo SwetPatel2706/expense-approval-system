@@ -9,6 +9,7 @@ import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
 import type { CreateInviteBody, UpdateUserBody } from "../schemas/user.schema.js";
 import { lockActiveAdmins, skipUnstaffedManagerSteps } from "./approval-staffing.service.js";
+import { recordAudit, type AuditEntry } from "./audit.service.js";
 import { createInviteToken, hashInviteToken } from "./invite-token.js";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -65,8 +66,17 @@ export async function updateUser(id: string, data: UpdateUserBody, auth: AuthCon
       );
     }
 
-    const result = await tx.user.updateMany({
+    const before = await tx.user.findFirst({
       where: { id, companyId: auth.companyId },
+      select: directoryUserSelect,
+    });
+    if (!before) {
+      throw new AppError("User not found", HTTP_STATUS.NOT_FOUND, ERROR_CODE.RESOURCE_NOT_FOUND);
+    }
+
+    const user = await tx.user.update({
+      where: { id },
+      select: directoryUserSelect,
       data: {
         ...(data.role && { role: data.role }),
         ...(data.active !== undefined && {
@@ -76,11 +86,19 @@ export async function updateUser(id: string, data: UpdateUserBody, auth: AuthCon
         updatedBy: auth.userId,
       },
     });
-    if (result.count === 0) {
-      throw new AppError("User not found", HTTP_STATUS.NOT_FOUND, ERROR_CODE.RESOURCE_NOT_FOUND);
-    }
 
-    const user = await tx.user.findUniqueOrThrow({ where: { id }, select: directoryUserSelect });
+    const changes: AuditEntry[] = [];
+    if (user.role !== before.role) {
+      changes.push({
+        action: "user.role_changed",
+        entityId: id,
+        data: { from: before.role, to: user.role },
+      });
+    }
+    if (!user.deletedAt !== !before.deletedAt) {
+      changes.push({ action: user.deletedAt ? "user.deactivated" : "user.reactivated", entityId: id });
+    }
+    await recordAudit(tx, auth, ...changes);
 
     // Someone who is no longer an admin must not be able to return through a
     // link they created earlier. acceptInvite checks this as well.
@@ -131,28 +149,39 @@ export async function createInvite(data: CreateInviteBody, auth: AuthContext) {
     invitedById: auth.userId,
   };
 
-  const invite = await prisma.userInvite.upsert({
-    where: { companyId_email: { companyId: auth.companyId, email: data.email } },
-    create: { ...details, email: data.email, companyId: auth.companyId },
-    update: { ...details, acceptedAt: null },
-    select: inviteSelect,
+  const invite = await prisma.$transaction(async (tx) => {
+    const saved = await tx.userInvite.upsert({
+      where: { companyId_email: { companyId: auth.companyId, email: data.email } },
+      create: { ...details, email: data.email, companyId: auth.companyId },
+      update: { ...details, acceptedAt: null },
+      select: inviteSelect,
+    });
+    await recordAudit(tx, auth, {
+      action: "invite.created",
+      entityId: saved.id,
+      data: { email: data.email, role: data.role },
+    });
+    return saved;
   });
 
   return { invite, token };
 }
 
 export async function cancelInvite(id: string, auth: AuthContext): Promise<void> {
-  const result = await prisma.userInvite.deleteMany({
-    where: { id, companyId: auth.companyId, acceptedAt: null },
-  });
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.userInvite.deleteMany({
+      where: { id, companyId: auth.companyId, acceptedAt: null },
+    });
 
-  if (result.count === 0) {
-    throw new AppError(
-      "Invitation not found",
-      HTTP_STATUS.NOT_FOUND,
-      ERROR_CODE.RESOURCE_NOT_FOUND
-    );
-  }
+    if (result.count === 0) {
+      throw new AppError(
+        "Invitation not found",
+        HTTP_STATUS.NOT_FOUND,
+        ERROR_CODE.RESOURCE_NOT_FOUND
+      );
+    }
+    await recordAudit(tx, auth, { action: "invite.cancelled", entityId: id });
+  });
 }
 
 function toDirectoryUser({

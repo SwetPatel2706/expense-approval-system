@@ -28,6 +28,12 @@ async function main() {
   // Hash the shared demo password once
   const passwordHash = await bcrypt.hash('password123', BCRYPT_ROUNDS);
 
+  await prisma.company.upsert({
+    where: { id: 'company-0001' },
+    update: {},
+    create: { id: 'company-0001', name: 'Demo Company' },
+  });
+
   // -----------------------------
   // Seed Users (idempotent)
   // -----------------------------

@@ -5,6 +5,7 @@ import { ERROR_CODE } from "../errors/error-codes.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
 import type { AuthContext } from "../auth.types.js";
 import { lockActiveAdmins, planApprovalSteps } from "./approval-staffing.service.js";
+import { recordAudit } from "./audit.service.js";
 import { changeOwnExpense } from "./expense.service.js";
 
 // Invariant:
@@ -56,7 +57,18 @@ export async function startApprovalFlow(expenseId: string, auth: AuthContext): P
       })),
     });
 
-    return tx.expense.findUniqueOrThrow({ where: { id: expenseId } });
+    const expense = await tx.expense.findUniqueOrThrow({ where: { id: expenseId } });
+    await recordAudit(tx, auth, {
+      action: "expense.submitted",
+      entityId: expenseId,
+      data: {
+        amount: expense.amount.toString(),
+        currency: expense.currency,
+        category: expense.category,
+        skippedRoles: steps.filter((s) => s.status === "SKIPPED").map((s) => s.role),
+      },
+    });
+    return expense;
   });
 }
 
@@ -84,6 +96,7 @@ export async function withdrawExpense(expenseId: string, auth: AuthContext): Pro
       where: { expenseId, deletedAt: null },
       data: { deletedAt: new Date(), deletedBy: auth.userId },
     });
+    await recordAudit(tx, auth, { action: "expense.withdrawn", entityId: expenseId });
     return tx.expense.findUniqueOrThrow({ where: { id: expenseId } });
   });
 }
@@ -131,6 +144,12 @@ export async function actOnExpenseApproval(
         createdBy: auth.userId,
         updatedBy: auth.userId,
       },
+    });
+
+    await recordAudit(tx, auth, {
+      action: action === "APPROVE" ? "expense.approved" : "expense.rejected",
+      entityId: expenseId,
+      data: { role: activeStep.approverRole, comment: comment || null },
     });
 
     return tx.expense.update({

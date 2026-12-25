@@ -1,6 +1,5 @@
 // server/src/services/auth.service.ts
 
-import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -13,6 +12,7 @@ import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
 import type { AuthRole } from "../auth.types.js";
 import type { AcceptInviteBody, RegisterBody } from "../schemas/auth.schema.js";
+import { recordAudit } from "./audit.service.js";
 import { hashInviteToken } from "./invite-token.js";
 
 const BCRYPT_ROUNDS = 10;
@@ -31,6 +31,7 @@ export interface SafeUser {
   lastName: string | null;
   role: AuthRole;
   companyId: string;
+  companyName: string;
 }
 
 const safeUserSelect = {
@@ -40,14 +41,23 @@ const safeUserSelect = {
   lastName: true,
   role: true,
   companyId: true,
+  company: { select: { name: true } },
 } satisfies Prisma.UserSelect;
+
+function toSafeUser({
+  company,
+  ...user
+}: Prisma.UserGetPayload<{ select: typeof safeUserSelect }>): SafeUser {
+  return { ...user, companyName: company.name };
+}
 
 /** Loads a user by id, or null if the account is missing or deactivated. */
 export async function findActiveUser(id: string): Promise<SafeUser | null> {
-  return prisma.user.findFirst({
+  const user = await prisma.user.findFirst({
     where: { id, deletedAt: null },
     select: safeUserSelect,
   });
+  return user && toSafeUser(user);
 }
 
 /**
@@ -69,7 +79,7 @@ export async function validateCredentials(
   if (!user || user.deletedAt !== null || !passwordMatches) return null;
 
   const { passwordHash: _passwordHash, deletedAt: _deletedAt, ...safeUser } = user;
-  return safeUser;
+  return toSafeUser(safeUser);
 }
 
 /** Creates a new, empty company and its first admin. */
@@ -77,17 +87,18 @@ export async function registerCompanyAdmin(data: RegisterBody): Promise<SafeUser
   const passwordHash = await bcrypt.hash(data.password, BCRYPT_ROUNDS);
 
   try {
-    return await prisma.user.create({
+    const user = await prisma.user.create({
       data: {
         email: data.email,
         firstName: data.firstName,
         lastName: data.lastName || null,
         passwordHash,
         role: "ADMIN",
-        companyId: `company-${randomUUID()}`,
+        company: { create: { name: data.companyName || `${data.firstName}'s company` } },
       },
       select: safeUserSelect,
     });
+    return toSafeUser(user);
   } catch (err) {
     throw toEmailTakenError(err);
   }
@@ -120,7 +131,7 @@ export async function acceptInvite(data: AcceptInviteBody): Promise<SafeUser> {
         );
       }
 
-      return tx.user.create({
+      const user = await tx.user.create({
         data: {
           email: invite.email,
           firstName: data.firstName,
@@ -132,6 +143,12 @@ export async function acceptInvite(data: AcceptInviteBody): Promise<SafeUser> {
         },
         select: safeUserSelect,
       });
+      await recordAudit(tx, { userId: user.id, companyId: user.companyId }, {
+        action: "invite.accepted",
+        entityId: invite.id,
+        data: { email: invite.email, role: invite.role },
+      });
+      return toSafeUser(user);
     });
   } catch (err) {
     throw toEmailTakenError(err);
