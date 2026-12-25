@@ -3,6 +3,7 @@
 import type { Prisma } from "@prisma/client";
 
 import prisma from "../db.js";
+import { logger } from "../logger.js";
 import type { AuthContext } from "../auth.types.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
 import { AppError } from "../errors/app-error.js";
@@ -10,7 +11,8 @@ import { ERROR_CODE } from "../errors/error-codes.js";
 import type { CreateInviteBody, UpdateUserBody } from "../schemas/user.schema.js";
 import { lockActiveAdmins, skipUnstaffedManagerSteps } from "./approval-staffing.service.js";
 import { recordAudit, type AuditEntry } from "./audit.service.js";
-import { createInviteToken, hashInviteToken } from "./invite-token.js";
+import { isEmailEnabled, sendEmail } from "./email.service.js";
+import { createSecretToken, hashSecretToken } from "./secret-token.js";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -124,8 +126,9 @@ export async function listInvites(auth: AuthContext) {
  * Invites someone to the admin's company. Inviting the same address again
  * replaces the earlier invite, which invalidates its link.
  *
- * The raw token is returned once so the admin can share the link: the app has
- * no email delivery.
+ * The link goes to the invited address, which also proves that the address is
+ * theirs. Without email delivery the token is returned once instead, so that
+ * the admin can share the link.
  */
 export async function createInvite(data: CreateInviteBody, auth: AuthContext) {
   const existingUser = await prisma.user.findUnique({
@@ -141,20 +144,20 @@ export async function createInvite(data: CreateInviteBody, auth: AuthContext) {
     );
   }
 
-  const token = createInviteToken();
+  const token = createSecretToken();
   const details = {
     role: data.role,
-    tokenHash: hashInviteToken(token),
+    tokenHash: hashSecretToken(token),
     expiresAt: new Date(Date.now() + INVITE_TTL_MS),
     invitedById: auth.userId,
   };
 
-  const invite = await prisma.$transaction(async (tx) => {
+  const { company, ...invite } = await prisma.$transaction(async (tx) => {
     const saved = await tx.userInvite.upsert({
       where: { companyId_email: { companyId: auth.companyId, email: data.email } },
       create: { ...details, email: data.email, companyId: auth.companyId },
       update: { ...details, acceptedAt: null },
-      select: inviteSelect,
+      select: { ...inviteSelect, company: { select: { name: true } } },
     });
     await recordAudit(tx, auth, {
       action: "invite.created",
@@ -164,7 +167,25 @@ export async function createInvite(data: CreateInviteBody, auth: AuthContext) {
     return saved;
   });
 
-  return { invite, token };
+  if (!isEmailEnabled) return { invite, token };
+
+  try {
+    await sendEmail({
+      to: invite.email,
+      subject: `Join ${company.name} on Nexus`,
+      text: `You have been invited to join ${company.name} on Nexus, where your team submits and approves expenses.`,
+      link: { path: "/accept-invite", token },
+      expires: "7 days",
+    });
+  } catch (err) {
+    logger.error({ err, inviteId: invite.id }, "Could not send an invitation email");
+    throw new AppError(
+      "The invitation was saved, but the email could not be sent. Try sending it again.",
+      HTTP_STATUS.BAD_GATEWAY,
+      ERROR_CODE.EMAIL_NOT_SENT
+    );
+  }
+  return { invite };
 }
 
 export async function cancelInvite(id: string, auth: AuthContext): Promise<void> {

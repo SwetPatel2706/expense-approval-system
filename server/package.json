@@ -28,16 +28,20 @@
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^11.1.0",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
     "prisma": "^5.22.0",
     "zod": "^4.3.5"
   },
   "devDependencies": {
-    "@types/bcryptjs": "^2.4.6",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^25.0.9",
+    "@types/nodemailer": "^8.0.2",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
   }

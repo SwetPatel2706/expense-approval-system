@@ -195,8 +195,10 @@
 /* Footer */
 .auth-footer { margin-top: 1.5rem; text-align: center; }
 .auth-footer-text { font-size: 14px; color: #434655; margin: 0; }
+.auth-footer-text + .auth-footer-text { margin-top: 0.5rem; }
 .auth-link { font-weight: 600; color: #0046bb; text-decoration: none; }
 .auth-link:hover { text-decoration: underline; }
+.auth-link--button { padding: 0; border: none; background: none; font-size: inherit; font-family: inherit; cursor: pointer; }
 
 /* Responsive */
 @media (max-width: 480px) {

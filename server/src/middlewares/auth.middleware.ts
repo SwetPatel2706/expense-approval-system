@@ -6,7 +6,7 @@ import jwt from "jsonwebtoken";
 import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
-import { findActiveUser, verifyToken } from "../services/auth.service.js";
+import { findSessionUser, verifyToken } from "../services/session.service.js";
 import type { AuthRole } from "../auth.types.js";
 
 /**
@@ -19,9 +19,9 @@ import type { AuthRole } from "../auth.types.js";
  *
  * Throws AUTH_UNAUTHORIZED (401) if the header is missing.
  * Throws AUTH_INVALID_TOKEN (401) if the token is malformed or expired, or if
- * the account no longer exists.
+ * the account was deactivated or its password changed since.
  */
-export async function authMiddleware(req: Request, _res: Response, next: NextFunction) {
+export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -50,10 +50,10 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
     );
   }
 
-  const user = await findActiveUser(payload.sub);
+  const user = await findSessionUser(payload);
   if (!user) {
     throw new AppError(
-      "Account not found or deactivated",
+      "Your session has ended. Please sign in again.",
       HTTP_STATUS.UNAUTHORIZED,
       ERROR_CODE.AUTH_INVALID_TOKEN
     );
@@ -65,6 +65,8 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
     companyId: user.companyId,
     role: user.role,
   };
+
+  res.locals["user"] = user;
 
   next();
 }

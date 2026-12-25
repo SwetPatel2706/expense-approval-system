@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 import { getDisplayName, ROLE_LABELS } from '../adapters/person';
 import clsx from 'clsx';
@@ -86,13 +86,15 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
             {/* Footer: User Card + Logout */}
             <div className="sidebar-footer">
                 <div className="user-card">
-                    <div className="user-avatar">
-                        <span className="material-symbols-outlined">person</span>
-                    </div>
-                    <div className="user-info">
-                        <div className="user-name">{getDisplayName(user)}</div>
-                        <div className="user-role">{ROLE_LABELS[user.role]}</div>
-                    </div>
+                    <Link to="/account" className="user-link" title="My account" onClick={onClose}>
+                        <span className="user-avatar">
+                            <span className="material-symbols-outlined">person</span>
+                        </span>
+                        <span className="user-info">
+                            <span className="user-name">{getDisplayName(user)}</span>
+                            <span className="user-role">{ROLE_LABELS[user.role]}</span>
+                        </span>
+                    </Link>
                     <button
                         className="sidebar-logout-btn"
                         onClick={handleLogout}

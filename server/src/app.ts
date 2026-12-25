@@ -1,6 +1,7 @@
 // server/src/app.ts
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import { httpConfig } from "./config/http.config.js";
 import { HTTP_STATUS } from "./constants/http-status.js";
 import prisma from "./db.js";
@@ -16,9 +17,14 @@ import { authMiddleware } from "./middlewares/auth.middleware.js";
 
 const app = express();
 
-app.disable("x-powered-by");
 app.set("trust proxy", httpConfig.trustProxy);
 
+app.use(helmet());
+app.use((_req, res, next) => {
+  // Responses hold personal and financial data, so browsers and proxies must not keep them
+  res.set("Cache-Control", "no-store");
+  next();
+});
 app.use(cors(httpConfig.cors));
 app.use(express.json({ limit: httpConfig.bodyLimit }));
 

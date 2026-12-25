@@ -22,16 +22,38 @@ export const registerSchema = z.object({
   firstName: nameSchema,
   lastName: z.string().trim().max(100).optional(),
   email: emailSchema,
+  /** Only needed when the server sends no email. Otherwise it is chosen through the emailed link. */
+  password: newPasswordSchema.optional(),
+});
+
+const secretTokenSchema = z.string().min(1).max(200);
+
+export const completeRegistrationSchema = z.object({
+  token: secretTokenSchema,
   password: newPasswordSchema,
 });
 
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+
+export const resetPasswordSchema = z.object({
+  token: secretTokenSchema,
+  password: newPasswordSchema,
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required"),
+  newPassword: newPasswordSchema,
+});
+
 export const acceptInviteSchema = z.object({
-  token: z.string().min(1).max(200),
+  token: secretTokenSchema,
   firstName: nameSchema,
   lastName: z.string().trim().max(100).optional(),
   password: newPasswordSchema,
 });
 
-export type LoginBody = z.infer<typeof loginSchema>;
 export type RegisterBody = z.infer<typeof registerSchema>;
+export type CompleteRegistrationBody = z.infer<typeof completeRegistrationSchema>;
+export type ResetPasswordBody = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordBody = z.infer<typeof changePasswordSchema>;
 export type AcceptInviteBody = z.infer<typeof acceptInviteSchema>;

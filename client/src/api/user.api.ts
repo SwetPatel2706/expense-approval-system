@@ -1,5 +1,5 @@
 import { fetchClient } from './client';
-import type { DirectoryUser, Role, UserInvite } from '../types';
+import type { DirectoryUser, Role, Session, UserInvite } from '../types';
 
 export const userApi = {
     getUsers: () => fetchClient<DirectoryUser[]>('/users'),
@@ -9,11 +9,21 @@ export const userApi = {
 
     getInvites: () => fetchClient<UserInvite[]>('/users/invites'),
 
-    /** Also used to resend: inviting an address again replaces its previous link. */
+    /**
+     * Also used to resend: inviting an address again replaces its previous link.
+     * `token` is only returned if the server could not email the link itself.
+     */
     createInvite: (email: string, role: Role) =>
-        fetchClient<{ invite: UserInvite; token: string }>('/users/invites', {
+        fetchClient<{ invite: UserInvite; token?: string }>('/users/invites', {
             method: 'POST',
             body: JSON.stringify({ email, role }),
+        }),
+
+    /** Ends the user's other sessions and returns a new one for this device. */
+    changePassword: (currentPassword: string, newPassword: string) =>
+        fetchClient<Session>('/auth/change-password', {
+            method: 'POST',
+            body: JSON.stringify({ currentPassword, newPassword }),
         }),
 
     renameCompany: (name: string) =>

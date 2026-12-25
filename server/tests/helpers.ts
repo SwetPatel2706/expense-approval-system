@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 
 import app from "../src/app.js";
 import prisma from "../src/db.js";
-import { signToken, type SafeUser } from "../src/services/auth.service.js";
+import { createSession, sessionUserSelect, type SafeUser } from "../src/services/session.service.js";
 
 export { prisma };
 
@@ -27,7 +27,7 @@ export type TestUser = SafeUser & { token: string };
 
 /** Creates a user directly in the database and signs a token for them. */
 export async function createUser(role: Role, companyId: string): Promise<TestUser> {
-  const { company, ...user } = await prisma.user.create({
+  const user = await prisma.user.create({
     data: {
       email: uniqueEmail(),
       firstName: role,
@@ -35,10 +35,10 @@ export async function createUser(role: Role, companyId: string): Promise<TestUse
       role,
       companyId,
     },
-    include: { company: true },
+    select: sessionUserSelect,
   });
-  const safeUser = { ...user, companyName: company.name };
-  return { ...safeUser, token: signToken(safeUser) };
+  const session = createSession(user);
+  return { ...session.user, token: session.token };
 }
 
 export async function newCompanyId(): Promise<string> {

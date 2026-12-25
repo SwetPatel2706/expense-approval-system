@@ -1,6 +1,10 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { RequireAuth } from './components/RequireAuth';
+import AccountPage from './pages/AccountPage';
+import CompleteRegistrationPage from './pages/CompleteRegistrationPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 import SignInPage from './pages/SignInPage';
 import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
@@ -29,6 +33,9 @@ function App() {
                 {/* Public auth routes */}
                 <Route path="/login" element={<SignInPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                <Route path="/complete-registration" element={<CompleteRegistrationPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/accept-invite" element={<AcceptInvitePage />} />
                 <Route path="/" element={<LandingPage />} />
 
@@ -36,6 +43,7 @@ function App() {
                 <Route element={<RequireAuth />}>
                     <Route element={<Layout />}>
                         <Route path="/dashboard" element={<DashboardPage />} />
+                        <Route path="/account" element={<AccountPage />} />
                         <Route path="/expenses" element={<ExpensesPage />} />
                         <Route path="/expenses/:id" element={<ExpenseDetailPage />} />
                         <Route path="/expenses/:id/edit" element={<ExpenseFormPage />} />

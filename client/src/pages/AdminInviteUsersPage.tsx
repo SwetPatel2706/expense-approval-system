@@ -47,10 +47,14 @@ export default function AdminInviteUsersPage() {
     const sendInvite = (toEmail: string, toRole: Role) =>
         run(async () => {
             const { invite, token } = await userApi.createInvite(toEmail, toRole);
-            setInviteLink({
-                email: invite.email,
-                url: `${window.location.origin}/accept-invite#${token}`,
-            });
+            if (token) {
+                setInviteLink({
+                    email: invite.email,
+                    url: `${window.location.origin}/accept-invite#${token}`,
+                });
+            } else {
+                addToast(`Invitation sent to ${invite.email}`, 'success');
+            }
             setEmail('');
         });
 
@@ -167,10 +171,10 @@ export default function AdminInviteUsersPage() {
 
                         <div className="admin-field admin-field--full admin-invite-submit-row">
                             <span className="admin-invite-note">
-                                You'll get a link to share. It works once and expires after 7 days.
+                                The invitation link works once and expires after 7 days.
                             </span>
                             <button type="submit" className="btn btn--primary" disabled={busy}>
-                                Create invite link
+                                Invite
                             </button>
                         </div>
                     </div>
@@ -230,7 +234,7 @@ export default function AdminInviteUsersPage() {
                                                     disabled={busy}
                                                     onClick={() => sendInvite(invite.email, invite.role)}
                                                 >
-                                                    New link
+                                                    Send again
                                                 </button>
                                                 <button
                                                     type="button"

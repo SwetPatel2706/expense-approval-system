@@ -22,6 +22,8 @@ const env = {
   JWT_SECRET: "test-secret-test-secret-test-secret",
   JWT_EXPIRES_IN: "1h",
   TRUST_PROXY: "1",
+  LOG_LEVEL: "fatal",
+  SMTP_URL: "", // email.test.ts starts its own mail server
 };
 
 const testFiles = readdirSync("tests")
