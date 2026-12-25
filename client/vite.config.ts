@@ -49,7 +49,8 @@ export default defineConfig({
         browser: {
           enabled: true,
           headless: true,
-          provider: playwright({}),
+          // E2E_CHANNEL=chrome uses an installed browser instead of Playwright's own
+          provider: playwright({ launchOptions: { channel: process.env.E2E_CHANNEL } }),
           instances: [{
             browser: 'chromium'
           }]
