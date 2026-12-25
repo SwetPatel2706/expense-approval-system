@@ -53,7 +53,7 @@ export default function ExpensesPage() {
 
     const createLink = (
         <Link to="/expenses/new" className="btn btn--primary">
-            <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>add_circle</span>
+            <span className="material-symbols-outlined" style={{ fontSize: '18px' }} aria-hidden="true">add_circle</span>
             Create Expense
         </Link>
     );

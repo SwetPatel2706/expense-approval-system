@@ -28,7 +28,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
             {/* Brand Header */}
             <div className="sidebar-header">
                 <div className="brand-icon">
-                    <span className="material-symbols-outlined">payments</span>
+                    <span className="material-symbols-outlined" aria-hidden="true">payments</span>
                 </div>
                 <div className="brand-text">
                     <h1>Nexus</h1>
@@ -44,7 +44,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                     className={({ isActive }) => clsx('nav-link', isActive && 'active')}
                     onClick={onClose}
                 >
-                    <span className="material-symbols-outlined icon">grid_view</span>
+                    <span className="material-symbols-outlined icon" aria-hidden="true">grid_view</span>
                     <span className="label">Dashboard</span>
                 </NavLink>
 
@@ -53,7 +53,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                     className={({ isActive }) => clsx('nav-link', isActive && 'active')}
                     onClick={onClose}
                 >
-                    <span className="material-symbols-outlined icon">receipt_long</span>
+                    <span className="material-symbols-outlined icon" aria-hidden="true">receipt_long</span>
                     <span className="label">{isAdmin ? 'Company Expenses' : 'My Expenses'}</span>
                 </NavLink>
 
@@ -63,7 +63,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                         className={({ isActive }) => clsx('nav-link', isActive && 'active')}
                         onClick={onClose}
                     >
-                        <span className="material-symbols-outlined icon">check_circle</span>
+                        <span className="material-symbols-outlined icon" aria-hidden="true">check_circle</span>
                         <span className="label">Approvals</span>
                     </NavLink>
                 )}
@@ -76,7 +76,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                             className={({ isActive }) => clsx('nav-link', isActive && 'active')}
                             onClick={onClose}
                         >
-                            <span className="material-symbols-outlined icon">manage_accounts</span>
+                            <span className="material-symbols-outlined icon" aria-hidden="true">manage_accounts</span>
                             <span className="label">User Management</span>
                         </NavLink>
                     </>
@@ -88,7 +88,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                 <div className="user-card">
                     <Link to="/account" className="user-link" title="My account" onClick={onClose}>
                         <span className="user-avatar">
-                            <span className="material-symbols-outlined">person</span>
+                            <span className="material-symbols-outlined" aria-hidden="true">person</span>
                         </span>
                         <span className="user-info">
                             <span className="user-name">{getDisplayName(user)}</span>
@@ -101,7 +101,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                         title="Sign out"
                         aria-label="Sign out"
                     >
-                        <span className="material-symbols-outlined">logout</span>
+                        <span className="material-symbols-outlined" aria-hidden="true">logout</span>
                     </button>
                 </div>
             </div>

@@ -36,7 +36,7 @@ export const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
                 <div className="modal-header">
                     <h3 className="modal-title">{title}</h3>
                     <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
-                        <span className="material-symbols-outlined">close</span>
+                        <span className="material-symbols-outlined" aria-hidden="true">close</span>
                     </button>
                 </div>
                 <div className="modal-body">

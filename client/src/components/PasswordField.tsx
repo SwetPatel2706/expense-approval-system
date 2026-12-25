@@ -38,7 +38,7 @@ export function PasswordField({ id, label, value, onChange, isNew = false }: Pas
         <div className="auth-field">
             <label htmlFor={id} className="auth-label">{label}</label>
             <div className="auth-input-wrapper">
-                <span className="material-symbols-outlined auth-input-icon">lock</span>
+                <span className="material-symbols-outlined auth-input-icon" aria-hidden="true">lock</span>
                 <input
                     id={id}
                     type={visible ? 'text' : 'password'}
@@ -55,7 +55,7 @@ export function PasswordField({ id, label, value, onChange, isNew = false }: Pas
                     onClick={() => setVisible((v) => !v)}
                     aria-label={visible ? 'Hide password' : 'Show password'}
                 >
-                    <span className="material-symbols-outlined">
+                    <span className="material-symbols-outlined" aria-hidden="true">
                         {visible ? 'visibility_off' : 'visibility'}
                     </span>
                 </button>

@@ -33,7 +33,7 @@ export default function ApprovalsPage() {
             {!hasNothingPending && (
                 <div className="section-filters">
                     <div className="search-bar">
-                        <span className="material-symbols-outlined search-icon">search</span>
+                        <span className="material-symbols-outlined search-icon" aria-hidden="true">search</span>
                         <input
                             type="search"
                             className="search-input"

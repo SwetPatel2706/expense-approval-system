@@ -17,7 +17,7 @@ export const EmptyState = ({
     return (
         <div className="empty-state">
             <div className="empty-icon">
-                <span className="material-symbols-outlined">{icon}</span>
+                <span className="material-symbols-outlined" aria-hidden="true">{icon}</span>
             </div>
             <h3 className="empty-title">{title}</h3>
             <p className="empty-description">{description}</p>

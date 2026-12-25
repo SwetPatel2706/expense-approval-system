@@ -3,6 +3,7 @@ import { getErrorMessage } from '../api/http';
 import { userApi } from '../api/user.api';
 import { getDisplayName, getInitials, ROLE_LABELS } from '../adapters/person';
 import { ErrorState } from '../components/ErrorState';
+import { InlineError } from '../components/InlineError';
 import { Loader } from '../components/Loader';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { useAuthStore } from '../store/useAuthStore';
@@ -96,6 +97,8 @@ export default function AdminInviteUsersPage() {
                 <p>Invite people to your company and manage their access</p>
             </header>
 
+            {error && <InlineError message={`Could not refresh: ${error}`} onRetry={reload} />}
+
             <section className="admin-card">
                 <form
                     className="admin-invite-form"
@@ -128,7 +131,7 @@ export default function AdminInviteUsersPage() {
             <section className="admin-card">
                 <div className="admin-card-header">
                     <h3 className="admin-card-title">
-                        <span className="material-symbols-outlined admin-card-title-icon">person_add</span>
+                        <span className="material-symbols-outlined admin-card-title-icon" aria-hidden="true">person_add</span>
                         Invite a user
                     </h3>
                 </div>
@@ -165,7 +168,7 @@ export default function AdminInviteUsersPage() {
                                 >
                                     {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                                 </select>
-                                <span className="material-symbols-outlined admin-select-icon">expand_more</span>
+                                <span className="material-symbols-outlined admin-select-icon" aria-hidden="true">expand_more</span>
                             </div>
                         </div>
 
@@ -300,14 +303,14 @@ export default function AdminInviteUsersPage() {
                                                         <option key={r} value={r}>{ROLE_LABELS[r]}</option>
                                                     ))}
                                                 </select>
-                                                <span className="material-symbols-outlined admin-select-icon">
+                                                <span className="material-symbols-outlined admin-select-icon" aria-hidden="true">
                                                     expand_more
                                                 </span>
                                             </div>
                                         </td>
                                         <td className="admin-td">
                                             <span className={`admin-status-badge admin-status-badge--${status}`}>
-                                                <span className="material-symbols-outlined admin-status-icon">
+                                                <span className="material-symbols-outlined admin-status-icon" aria-hidden="true">
                                                     {user.active ? 'check_circle' : 'cancel'}
                                                 </span>
                                                 {user.active ? 'Active' : 'Deactivated'}

@@ -15,7 +15,7 @@ export const ToastContainer = () => {
         <div className="toast-container" role="status" aria-live="polite">
             {toasts.map((toast) => (
                 <div key={toast.id} className={clsx('toast', `toast-${toast.type}`)}>
-                    <span className="material-symbols-outlined icon">
+                    <span className="material-symbols-outlined icon" aria-hidden="true">
                         {icons[toast.type]}
                     </span>
                     <p className="toast-message">{toast.message}</p>
@@ -25,7 +25,7 @@ export const ToastContainer = () => {
                         aria-label="Dismiss"
                         onClick={() => removeToast(toast.id)}
                     >
-                        <span className="material-symbols-outlined" style={{ fontSize: '1.25rem' }}>close</span>
+                        <span className="material-symbols-outlined" style={{ fontSize: '1.25rem' }} aria-hidden="true">close</span>
                     </button>
                 </div>
             ))}

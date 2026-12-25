@@ -3,16 +3,17 @@
 import { env } from "./config/env.config.js";
 import app from "./app.js";
 import prisma from "./db.js";
+import { logger } from "./logger.js";
 import { getConfigWarnings } from "./config/config-warnings.js";
 
-for (const warning of getConfigWarnings(env)) console.warn(`⚠️  ${warning}`);
+for (const warning of getConfigWarnings(env)) logger.warn(warning);
 
 const server = app.listen(env.PORT, (error?: Error) => {
   if (error) {
-    console.error(`❌ Could not listen on port ${env.PORT}:`, error.message);
+    logger.fatal({ err: error }, `Could not listen on port ${env.PORT}`);
     process.exit(1);
   }
-  console.log(`✅ Server running on port ${env.PORT}`);
+  logger.info(`Server running on port ${env.PORT}`);
 });
 
 // Finish in-flight requests before exiting (docker stop, Ctrl+C).

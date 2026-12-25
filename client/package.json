@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --project unit",
+    "test:e2e": "node e2e/run.mjs",
     "test:storybook": "vitest run --project storybook",
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",

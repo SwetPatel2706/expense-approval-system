@@ -10,7 +10,7 @@ import { HTTP_STATUS } from "../constants/http-status.js";
 
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ) {
@@ -40,11 +40,12 @@ export function errorHandler(
   }
 
   // Unknown / programming error
-  console.error(err);
+  req.log.error({ err }, "Unhandled error");
 
   return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
     errorCode: ERROR_CODE.INTERNAL_SERVER_ERROR,
     message: "Something went wrong",
+    requestId: req.id, // Finds the log entry that belongs to this response
   });
 }
 

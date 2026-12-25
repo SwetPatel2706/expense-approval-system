@@ -46,7 +46,7 @@ export default function DashboardPage() {
                 <div className="summary-card">
                     <div className="card-header">
                         <span className="card-label">Total Submitted</span>
-                        <span className="material-symbols-outlined card-icon icon-primary">payments</span>
+                        <span className="material-symbols-outlined card-icon icon-primary" aria-hidden="true">payments</span>
                     </div>
                     <p className="card-value">{submittedTotals[0] ?? '—'}</p>
                     {submittedTotals.length > 1 && (
@@ -57,7 +57,7 @@ export default function DashboardPage() {
                 <div className="summary-card">
                     <div className="card-header">
                         <span className="card-label">In Review</span>
-                        <span className="material-symbols-outlined card-icon icon-blue">visibility</span>
+                        <span className="material-symbols-outlined card-icon icon-blue" aria-hidden="true">visibility</span>
                     </div>
                     <p className="card-value">{summary.counts.IN_REVIEW}</p>
                 </div>
@@ -65,7 +65,7 @@ export default function DashboardPage() {
                 <div className="summary-card">
                     <div className="card-header">
                         <span className="card-label">Approved</span>
-                        <span className="material-symbols-outlined card-icon icon-emerald">check_circle</span>
+                        <span className="material-symbols-outlined card-icon icon-emerald" aria-hidden="true">check_circle</span>
                     </div>
                     <p className="card-value">{summary.counts.APPROVED}</p>
                 </div>
@@ -73,7 +73,7 @@ export default function DashboardPage() {
                 <div className="summary-card">
                     <div className="card-header">
                         <span className="card-label">Rejected</span>
-                        <span className="material-symbols-outlined card-icon icon-rose">cancel</span>
+                        <span className="material-symbols-outlined card-icon icon-rose" aria-hidden="true">cancel</span>
                     </div>
                     <p className="card-value">{summary.counts.REJECTED}</p>
                 </div>

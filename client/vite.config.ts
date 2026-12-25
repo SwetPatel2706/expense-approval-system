@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
+import vercelConfig from './vercel.json' with { type: 'json' };
 const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
@@ -22,11 +23,18 @@ export default defineConfig({
       }
     }
   },
+  // `vite preview` sends the headers of the hosted site, so that the end-to-end
+  // test notices when the Content-Security-Policy blocks something
+  preview: {
+    headers: Object.fromEntries(vercelConfig.headers[0].headers.map(({ key, value }) => [key, value]))
+  },
   test: {
     projects: [{
+      extends: true,
       test: {
         name: 'unit',
-        include: ['src/**/*.test.ts']
+        include: ['src/**/*.test.{ts,tsx}'],
+        environment: 'jsdom'
       }
     }, {
       extends: true,

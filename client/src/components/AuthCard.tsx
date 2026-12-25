@@ -22,7 +22,7 @@ export function AuthCard({ tagline, error, submitLabel, isLoading, onSubmit, chi
             <main className="auth-card">
                 <header className="auth-header">
                     <div className="auth-logo-row">
-                        <span className="material-symbols-outlined auth-logo-icon--inline">
+                        <span className="material-symbols-outlined auth-logo-icon--inline" aria-hidden="true">
                             account_balance_wallet
                         </span>
                         <h1 className="auth-brand">Nexus</h1>
@@ -41,7 +41,7 @@ export function AuthCard({ tagline, error, submitLabel, isLoading, onSubmit, chi
                     >
                         {error && (
                             <div className="auth-error" role="alert">
-                                <span className="material-symbols-outlined">error</span>
+                                <span className="material-symbols-outlined" aria-hidden="true">error</span>
                                 <span>{error}</span>
                             </div>
                         )}

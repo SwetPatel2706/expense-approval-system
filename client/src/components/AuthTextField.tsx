@@ -11,7 +11,7 @@ export const AuthTextField = ({ label, icon, onChange, ...input }: AuthTextField
     <div className="auth-field">
         <label htmlFor={input.id} className="auth-label">{label}</label>
         <div className="auth-input-wrapper">
-            <span className="material-symbols-outlined auth-input-icon">{icon}</span>
+            <span className="material-symbols-outlined auth-input-icon" aria-hidden="true">{icon}</span>
             <input type="text" className="auth-input" required {...input} onChange={(e) => onChange(e.target.value)} />
         </div>
     </div>
