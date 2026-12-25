@@ -1,8 +1,9 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
+import type { Role } from '../types';
 
 interface RequireAuthProps {
-    allowedRoles?: string[];
+    allowedRoles?: Role[];
 }
 
 export const RequireAuth = ({ allowedRoles }: RequireAuthProps) => {

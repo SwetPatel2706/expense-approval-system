@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { approvalApi } from '../api/approval.api';
 import { toExpenseViewModelList } from '../adapters/expense.adapter';
 import type { ExpenseViewModel } from '../adapters/expense.adapter';
+import { useAsyncData } from './useAsyncData';
 
 interface UsePendingApprovalsResult {
     pendingExpenses: ExpenseViewModel[];
@@ -9,7 +10,10 @@ interface UsePendingApprovalsResult {
     actionableIds: Set<string>;
     loading: boolean;
     error: string | null;
+    reload: () => Promise<void>;
 }
+
+const loadPending = async () => toExpenseViewModelList(await approvalApi.getPendingApprovals());
 
 /**
  * Fetches /approvals/pending and exposes the result as view models plus
@@ -17,46 +21,19 @@ interface UsePendingApprovalsResult {
  *
  * Contract: every ID in actionableIds is 100% server-authorised.
  * Components must use actionableIds.has(id) — not role, approvalState, or activeStep.
- *
- * Includes AbortController cleanup to prevent state updates on unmounted components.
  */
 export function usePendingApprovals(): UsePendingApprovalsResult {
-    const [pendingExpenses, setPendingExpenses] = useState<ExpenseViewModel[]>([]);
-    const [actionableIds, setActionableIds] = useState<Set<string>>(new Set());
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const { data, loading, error, reload } = useAsyncData(loadPending);
 
-    useEffect(() => {
-        const controller = new AbortController();
-
-        const fetchPending = async () => {
-            setLoading(true);
-            setError(null);
-            try {
-                const dtos = await approvalApi.getPendingApprovals();
-                if (controller.signal.aborted) return;
-                const viewModels = toExpenseViewModelList(dtos);
-                setPendingExpenses(viewModels);
-                setActionableIds(new Set(dtos.map((e) => e.id)));
-            } catch {
-                if (controller.signal.aborted) return;
-                setError('Failed to load pending approvals');
-                // On error: empty set — fail safe: hide actions rather than assume eligibility
-                setPendingExpenses([]);
-                setActionableIds(new Set());
-            } finally {
-                if (!controller.signal.aborted) {
-                    setLoading(false);
-                }
-            }
+    // On error: empty — fail safe: hide actions rather than assume eligibility
+    return useMemo(() => {
+        const pendingExpenses = error ? [] : (data ?? []);
+        return {
+            pendingExpenses,
+            actionableIds: new Set(pendingExpenses.map((e) => e.id)),
+            loading,
+            error,
+            reload,
         };
-
-        fetchPending();
-
-        return () => {
-            controller.abort();
-        };
-    }, []);
-
-    return { pendingExpenses, actionableIds, loading, error };
+    }, [data, error, loading, reload]);
 }

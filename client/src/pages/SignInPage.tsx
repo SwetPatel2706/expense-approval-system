@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { authApi } from '../api/auth.api';
+import { getErrorMessage } from '../api/http';
 import { useAuthStore } from '../store/useAuthStore';
 import { useToastStore } from '../store/useToastStore';
 import { ENABLE_OAUTH } from '../config/features';
@@ -18,7 +20,6 @@ export default function SignInPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [rememberMe, setRememberMe] = useState(false);
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
 
@@ -28,28 +29,14 @@ export default function SignInPage() {
         setIsLoading(true);
 
         try {
-            const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
-            const res = await fetch(`${base}/auth/login`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, password }),
-            });
-
-            const data = await res.json();
-
-            if (!res.ok) {
-                setError(data.message ?? 'Invalid email or password.');
-                setIsLoading(false);
-                return;
-            }
-
-            login(data.user, data.token);
+            const session = await authApi.login(email, password);
+            login(session.user, session.token);
             const from = (location.state as LocationState | null)?.from?.pathname ?? '/dashboard';
             navigate(from, { replace: true });
-        } catch {
-            setError('Unable to reach the server. Please try again.');
+        } catch (err) {
+            setError(getErrorMessage(err, 'Something went wrong. Please try again.'));
+            setIsLoading(false);
         }
-        setIsLoading(false);
     };
 
     const handleOAuthClick = () => {
@@ -96,10 +83,7 @@ export default function SignInPage() {
                     </div>
 
                     <div className="auth-field">
-                        <div className="auth-label-row">
-                            <label htmlFor="signin-password" className="auth-label">Password</label>
-                            <a href="#" className="auth-forgot">Forgot password?</a>
-                        </div>
+                        <label htmlFor="signin-password" className="auth-label">Password</label>
                         <div className="auth-input-wrapper">
                             <span className="material-symbols-outlined auth-input-icon">lock</span>
                             <input
@@ -123,19 +107,6 @@ export default function SignInPage() {
                                 </span>
                             </button>
                         </div>
-                    </div>
-
-                    <div className="auth-remember">
-                        <input
-                            id="remember-me"
-                            type="checkbox"
-                            className="auth-checkbox"
-                            checked={rememberMe}
-                            onChange={(e) => setRememberMe(e.target.checked)}
-                        />
-                        <label htmlFor="remember-me" className="auth-remember-label">
-                            Remember me for 30 days
-                        </label>
                     </div>
 
                     <button

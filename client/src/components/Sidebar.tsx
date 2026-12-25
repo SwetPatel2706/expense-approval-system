@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
+import { getDisplayName, ROLE_LABELS } from '../adapters/person';
 import clsx from 'clsx';
 import './Sidebar.css';
 
@@ -21,17 +22,6 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 
     const isManagerOrAdmin = user.role === 'MANAGER' || user.role === 'ADMIN';
     const isAdmin = user.role === 'ADMIN';
-
-    // Derive display name from email
-    const displayName = user.email.split('@')[0]
-        .replace(/[._-]/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-
-    const roleLabel: Record<string, string> = {
-        EMPLOYEE: 'Employee',
-        MANAGER: 'Manager',
-        ADMIN: 'Administrator',
-    };
 
     return (
         <aside className={clsx('sidebar', isOpen && 'sidebar--open')}>
@@ -64,7 +54,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                     onClick={onClose}
                 >
                     <span className="material-symbols-outlined icon">receipt_long</span>
-                    <span className="label">My Expenses</span>
+                    <span className="label">{isAdmin ? 'Company Expenses' : 'My Expenses'}</span>
                 </NavLink>
 
                 {isManagerOrAdmin && (
@@ -100,8 +90,8 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                         <span className="material-symbols-outlined">person</span>
                     </div>
                     <div className="user-info">
-                        <div className="user-name">{displayName}</div>
-                        <div className="user-role">{roleLabel[user.role] ?? user.role}</div>
+                        <div className="user-name">{getDisplayName(user)}</div>
+                        <div className="user-role">{ROLE_LABELS[user.role]}</div>
                     </div>
                     <button
                         className="sidebar-logout-btn"

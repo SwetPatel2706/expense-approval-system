@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
+import { getDisplayName } from '../adapters/person';
 import { useAuthStore } from '../store/useAuthStore';
 import './Layout.css';
 
@@ -26,7 +27,7 @@ export const Layout = () => {
                         <span className="material-symbols-outlined">menu</span>
                     </button>
                     <div className="layout-header-title">
-                        Hello, {user?.email.split('@')[0] ?? 'there'}
+                        Hello, {user ? getDisplayName(user) : 'there'}
                     </div>
                 </header>
                 <Outlet />
