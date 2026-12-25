@@ -24,7 +24,9 @@ const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).default(1),
 });
 
-export const env = envSchema.parse({
+export type Env = z.infer<typeof envSchema>;
+
+export const env: Env = envSchema.parse({
   NODE_ENV: process.env["NODE_ENV"],
   PORT: process.env["PORT"] || undefined,
   DATABASE_URL: getEnv("DATABASE_URL"),

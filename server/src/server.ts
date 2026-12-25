@@ -3,6 +3,9 @@
 import { env } from "./config/env.config.js";
 import app from "./app.js";
 import prisma from "./db.js";
+import { getConfigWarnings } from "./config/config-warnings.js";
+
+for (const warning of getConfigWarnings(env)) console.warn(`⚠️  ${warning}`);
 
 const server = app.listen(env.PORT, (error?: Error) => {
   if (error) {
