@@ -58,7 +58,7 @@ This system provides a structured, role-based platform where:
 
 - Create and manage expense requests
 - Edit or delete an expense while it is still a **Draft**
-- Submit expenses for approval
+- Submit expenses for approval, or withdraw them again while they are in review
 - View personal expense list and status (Draft, In Review, Approved, Rejected)
 - View expense detail and approval timeline
 
@@ -75,6 +75,7 @@ This system provides a structured, role-based platform where:
 - Act as the final approver on the approval chain
 - Approve with an optional comment, or reject with a reason
 - Invite users, change their roles, and deactivate or reactivate accounts
+- Name the company, and read its audit log through the API
 
 ---
 
@@ -85,10 +86,15 @@ This system provides a structured, role-based platform where:
 | State      | Description |
 |-----------|-------------|
 | **Draft** | Editable and deletable; visible only to the creator. |
-| **In Review** | Submitted; locked from editing; moves through Manager then Admin. |
+| **In Review** | Submitted; locked from editing; moves through Manager then Admin. Its owner can withdraw it, which makes it a Draft again. |
 | **Approved / Rejected** | Final state; stored for audit and reporting. |
 
 Approval order: **Manager** (step 1) → **Admin** (step 2). Both must approve for an expense to be fully approved; any rejection ends the flow. A Manager's own expense skips step 1 and goes straight to an Admin.
+
+- Nobody can make both decisions on an expense, even if they are promoted in between.
+- If no other Manager is active, step 1 is skipped, both at submission and when the last Manager leaves.
+- An expense that nobody else could approve is refused at submission.
+- After a withdrawal, earlier decisions stay on record, but every approval is needed again.
 
 ---
 
@@ -109,15 +115,29 @@ Approval order: **Manager** (step 1) → **Admin** (step 2). Both must approve f
 - Backend-enforced authorization on every API request.
 - No self-approval: the API refuses any decision on your own expense.
 - Role changes and deactivations apply immediately, because every request re-checks the account.
-- Failed logins are rate limited per account and per IP address. Counters are kept in memory, so each server instance has its own.
+- Failed logins are rate limited per IP address, and per account from any address. Counters are kept in PostgreSQL, so all server instances share them.
+- Changing or resetting a password signs the user out everywhere else.
+- Submissions, decisions, invitations and access changes are written to an audit log in the same transaction. It records who, what and when.
+- The hosting configuration sends a strict Content-Security-Policy (`client/vercel.json` and `client/nginx.conf`; keep them in line).
+- Logs are JSON lines without headers, query strings or bodies. A 500 response includes a `requestId` that finds its log entry.
 - The session token is kept in `sessionStorage`. It survives a page reload and ends when the tab closes or after `JWT_EXPIRES_IN` (8 hours by default).
 
 ### How people get an account
 
 - **Sign up** (`/register`) creates a new, empty company with you as its Admin.
-- **Invitation**: an Admin creates a single-use link under _User Management_ and sends it to the person. Links expire after 7 days. The app does not send email.
+- **Invitation**: an Admin invites an address under _User Management_. The link works once and expires after 7 days.
 
-Not implemented yet: password reset, receipt uploads, social sign-in, and pagination of long lists.
+Whether the server sends email decides how this works:
+
+| | With `SMTP_URL` | Without |
+| --- | --- | --- |
+| Sign-up | The account is created once the emailed link is opened | The account is created right away, unverified |
+| Invitation | Emailed to the person | The Admin gets a link to pass on |
+| Forgotten password | Reset through an emailed link | Not possible |
+
+Admins can't reset a colleague's password. They could otherwise sign in as a Manager and approve an expense alone.
+
+Not implemented yet: receipt uploads, social sign-in, and a page for the audit log.
 
 ---
 
@@ -155,6 +175,7 @@ cd ../client && npm install
 ### 2. Environment variables
 
 - **server**: `cp server/.env.example server/.env`, then set `DATABASE_URL` (any PostgreSQL database) and `JWT_SECRET` (at least 32 characters). The API also reads `.env.local`, which takes precedence, but the Prisma commands below only read `.env`.
+- To send email, set `SMTP_URL`, `EMAIL_FROM` and `APP_URL` as well.
 - **client**: nothing to set locally. The Vite dev server proxies `/api` to `http://localhost:5001`. Set `VITE_API_URL` only when the API is on another origin.
 - **Root `.env`** is only used by Docker Compose, see below.
 
@@ -169,7 +190,7 @@ npm run migrate:deploy
 npm run seed
 ```
 
-The seed creates three demo users in one company, all with the password `password123`. Do not seed a production database.
+The seed creates three demo users in one company, all with the password `password123`. It refuses databases that are not on this machine.
 
 | Email | Role |
 | --- | --- |
@@ -208,7 +229,18 @@ npm test
 npm run build
 ```
 
-`npm run test:storybook` in `client` also runs the Storybook stories in a browser (needs `npx playwright install chromium`). GitHub Actions runs everything else on each pull request.
+Two more run in a browser and need `npx playwright install chromium` once:
+
+```bash
+cd client
+npm run test:storybook
+
+# From sign-up to an approved expense, against the production build.
+# E2E_CHANNEL=chrome uses an installed Chrome instead.
+TEST_DATABASE_URL=postgresql://postgres:password@localhost:5432/e2e_test npm run test:e2e
+```
+
+GitHub Actions runs all of these on each pull request.
 
 ---
 
@@ -216,21 +248,32 @@ npm run build
 
 Errors have the shape `{ errorCode, message, details? }`. Routes that are not public need `Authorization: Bearer <token>`.
 
+Lists marked "paged" take `limit` (1 to 100, default 20) and `cursor`, and return `{ items, nextCursor }`. Pass `nextCursor` as `cursor` to get the next page; it is `null` on the last one.
+
 | Route | Who | Purpose |
 | --- | --- | --- |
 | `GET /health` | Public | Checks the database connection |
 | `POST /auth/login` | Public | Returns `{ token, user }` |
-| `POST /auth/register` | Public | Creates a company and its first Admin |
+| `GET /auth/options` | Public | Whether the server sends email |
+| `POST /auth/register` | Public | Creates a company and its first Admin, or emails a link that does (202) |
+| `POST /auth/complete-registration` | Public | Creates the account behind that link |
 | `POST /auth/accept-invite` | Public | Creates an invited user's account |
+| `POST /auth/forgot-password` | Public | Emails a reset link; always 202 |
+| `POST /auth/reset-password` | Public | Sets a new password through that link |
 | `GET /auth/me` | Any user | Current user |
-| `GET /expenses` | Any user | Own expenses; all submitted ones for Admins |
+| `POST /auth/change-password` | Any user | Changes the password and returns a new session |
+| `GET /expenses` | Any user | Own expenses; all submitted ones for Admins. Paged, optional `state` |
+| `GET /expenses/summary` | Any user | Counts per state and totals per currency |
 | `POST /expenses` | Employee, Manager | Creates a draft |
-| `GET /expenses/:id` | Owner, approvers | Expense with its approval history |
+| `GET /expenses/:id` | Owner, approvers | Expense with its approval history and what you may do |
 | `PATCH /expenses/:id` | Owner | Edits a draft |
 | `DELETE /expenses/:id` | Owner | Deletes a draft |
 | `POST /expenses/:id/submit` | Owner | Starts the approval flow |
-| `GET /approvals/pending` | Manager, Admin | Expenses waiting for your decision |
+| `POST /expenses/:id/withdraw` | Owner | Takes it out of review, back to a draft |
+| `GET /approvals/pending` | Manager, Admin | Expenses waiting for your decision. Paged, optional search `q` |
 | `POST /approvals/:expenseId/act` | Manager, Admin | Takes `action` (`APPROVE` or `REJECT`) and `comment` |
+| `PATCH /company` | Admin | Renames the company |
+| `GET /company/audit-log` | Admin | Who did what, newest first. Paged |
 | `GET /users` | Admin | Lists the company's users |
 | `PATCH /users/:id` | Admin | Changes `role` or `active` |
 | `GET /users/invites` | Admin | Lists open invitations |
@@ -245,7 +288,7 @@ Errors have the shape `{ errorCode, message, details? }`. Routes that are not pu
 
 **Server (backend)** — Root: `server` • Build: `npm run build` • Output: `dist`
 
-Set `DATABASE_URL`, `JWT_SECRET` and `NODE_ENV=production` in the server project’s environment variables. Set `VITE_API_URL` in the client project if the API is on a different domain.
+Set `DATABASE_URL`, `JWT_SECRET` and `NODE_ENV=production` in the server project’s environment variables, plus `SMTP_URL`, `EMAIL_FROM` and `APP_URL` for email. Set `VITE_API_URL` in the client project if the API is on a different domain.
 
 Run `npm run migrate:deploy` against the production database **before** deploying a server version that adds migrations.
 
@@ -254,7 +297,7 @@ Run `npm run migrate:deploy` against the production database **before** deployin
 ## Docker (optional)
 
 ```bash
-cp .env.example .env   # then set JWT_SECRET
+cp .env.example .env   # then set JWT_SECRET and a POSTGRES_PASSWORD of your own
 ```
 
 - **Dev:** `docker compose -f docker-compose.dev.yml up -d` — Postgres + hot-reload server and client on `http://localhost:5173`; migrations applied on start.

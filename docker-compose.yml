@@ -5,7 +5,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-expense_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -28,11 +28,17 @@ services:
       db:
         condition: service_healthy
     command: sh -c "npm run migrate:deploy && npm run start"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   client:
     build: ./client
     depends_on:
-      - server
+      server:
+        condition: service_healthy
     ports:
       - "${CLIENT_PORT:-4173}:80"
 
