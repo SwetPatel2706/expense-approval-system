@@ -44,108 +44,10 @@
     gap: 0.75rem;
 }
 
-.expense-card {
-    display: flex;
-    align-items: stretch;
-    justify-content: space-between;
-    width: 100%;
-    background-color: var(--color-white);
-    border-radius: 0.75rem;
-    border: 1px solid var(--color-slate-200);
-    padding: 1rem 1.25rem;
-    box-shadow: 0 1px 2px 0 rgb(15 23 42 / 0.04);
-    transition: box-shadow 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
-}
-
-.expense-card:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 10px 15px -3px rgb(15 23 42 / 0.12), 0 4px 6px -4px rgb(15 23 42 / 0.08);
-    border-color: var(--color-slate-300);
-}
-
-.expense-card-main {
-    flex: 1;
-    color: inherit;
-    text-decoration: none;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-}
-
-.expense-card-amount-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-.expense-amount {
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--color-slate-900);
-}
-
-.expense-meta {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    font-size: 0.75rem;
-    color: var(--color-slate-500);
-}
-
-.expense-divider {
-    opacity: 0.4;
-}
-
-.expense-card-actions {
-    display: flex;
-    align-items: center;
-    margin-left: 1rem;
-}
-
-.submit-pill {
-    font-size: 0.75rem;
-    font-weight: 700;
-    padding: 0.4rem 0.9rem;
-    border-radius: 9999px;
-    border: none;
-    color: var(--color-white);
-    background-color: var(--color-primary);
-    box-shadow: 0 8px 16px -4px rgba(var(--color-primary-rgb), 0.35);
-    cursor: pointer;
-    transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.submit-pill:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.submit-pill:hover:not(:disabled) {
-    background-color: #174ecc;
-    box-shadow: 0 12px 20px -6px rgba(var(--color-primary-rgb), 0.4);
-    transform: translateY(-0.5px);
-}
-
-.chevron-icon {
-    font-size: 20px;
-    color: var(--color-slate-400);
-}
-
 @media (max-width: 768px) {
     .expenses-header {
         flex-direction: column;
         align-items: flex-start;
         gap: 0.75rem;
-    }
-
-    .expense-card {
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-
-    .expense-card-actions {
-        margin-left: 0;
-        justify-content: flex-start;
     }
 }

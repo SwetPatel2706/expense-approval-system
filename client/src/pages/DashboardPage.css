@@ -157,11 +157,3 @@
 .dashboard-section {
     margin-bottom: 2rem;
 }
-
-.dashboard-warning {
-    padding: 0.75rem 1rem;
-    border-radius: 0.5rem;
-    font-size: 0.875rem;
-    color: #92400e;
-    background-color: var(--color-warning-bg);
-}

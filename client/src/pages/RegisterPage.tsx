@@ -14,7 +14,7 @@ export default function RegisterPage() {
         <AccountForm
             tagline="Set up your company. You'll be its administrator and can invite your team next."
             submitLabel="Create Account"
-            askForEmail
+            isNewCompany
             createAccount={authApi.register}
             onSignedIn={() => navigate('/dashboard', { replace: true })}
         >

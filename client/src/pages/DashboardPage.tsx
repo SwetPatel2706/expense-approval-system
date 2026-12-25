@@ -1,31 +1,35 @@
 import { Link } from 'react-router-dom';
+import { approvalApi } from '../api/approval.api';
 import { expenseApi } from '../api/expense.api';
-import { toExpenseViewModelList } from '../adapters/expense.adapter';
-import { sumByCurrency } from '../adapters/money';
+import { toExpensePage } from '../adapters/expense.adapter';
+import { formatMoney } from '../adapters/money';
 import { getDisplayName } from '../adapters/person';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { Loader } from '../components/Loader';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAsyncData } from '../hooks/useAsyncData';
-import { usePendingApprovals } from '../hooks/usePendingApprovals';
 import { useAuthStore } from '../store/useAuthStore';
-import type { ApprovalState } from '../types';
 import './DashboardPage.css';
 
-const loadExpenses = async () => toExpenseViewModelList(await expenseApi.getExpenses());
+const loadDashboard = async () => {
+    const [summary, recent, pending] = await Promise.all([
+        expenseApi.getSummary(),
+        expenseApi.getExpenses({ limit: 5 }),
+        approvalApi.getPendingApprovals({ limit: 3 }),
+    ]);
+    return { summary, recent: toExpensePage(recent).items, pending: toExpensePage(pending).items };
+};
 
 export default function DashboardPage() {
     const user = useAuthStore((s) => s.user);
-    const { data: expenses, error, reload } = useAsyncData(loadExpenses);
-    const pending = usePendingApprovals();
+    const { data, error, reload } = useAsyncData(loadDashboard);
     const isAdmin = user?.role === 'ADMIN';
 
-    if (!expenses) return error ? <ErrorState message={error} onRetry={reload} /> : <Loader />;
+    if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loader />;
 
-    // Display-only stats computed from adapter view models
-    const submittedTotals = sumByCurrency(expenses.filter((e) => !e.isDraft));
-    const count = (state: ApprovalState) => expenses.filter((e) => e.approvalState === state).length;
+    const { summary, recent, pending } = data;
+    const submittedTotals = summary.submittedTotals.map(({ amount, currency }) => formatMoney(Number(amount), currency));
 
     return (
         <div>
@@ -55,7 +59,7 @@ export default function DashboardPage() {
                         <span className="card-label">In Review</span>
                         <span className="material-symbols-outlined card-icon icon-blue">visibility</span>
                     </div>
-                    <p className="card-value">{count('IN_REVIEW')}</p>
+                    <p className="card-value">{summary.counts.IN_REVIEW}</p>
                 </div>
 
                 <div className="summary-card">
@@ -63,7 +67,7 @@ export default function DashboardPage() {
                         <span className="card-label">Approved</span>
                         <span className="material-symbols-outlined card-icon icon-emerald">check_circle</span>
                     </div>
-                    <p className="card-value">{count('APPROVED')}</p>
+                    <p className="card-value">{summary.counts.APPROVED}</p>
                 </div>
 
                 <div className="summary-card">
@@ -71,24 +75,19 @@ export default function DashboardPage() {
                         <span className="card-label">Rejected</span>
                         <span className="material-symbols-outlined card-icon icon-rose">cancel</span>
                     </div>
-                    <p className="card-value">{count('REJECTED')}</p>
+                    <p className="card-value">{summary.counts.REJECTED}</p>
                 </div>
             </section>
 
             {/* Pending approvals — the server returns none for employees */}
-            {pending.error && (
-                <p className="dashboard-warning" role="alert">
-                    Pending approvals could not be loaded: {pending.error}
-                </p>
-            )}
-            {pending.pendingExpenses.length > 0 && (
+            {pending.length > 0 && (
                 <section className="dashboard-section">
                     <div className="section-header">
-                        <h3 className="section-title">Pending Your Approval ({pending.pendingExpenses.length})</h3>
+                        <h3 className="section-title">Pending Your Approval ({summary.awaitingMyDecision})</h3>
                         <Link to="/approvals" className="link-action">View All</Link>
                     </div>
                     <div className="recent-list">
-                        {pending.pendingExpenses.slice(0, 3).map((expense) => (
+                        {pending.map((expense) => (
                             <div key={expense.id} className="recent-item">
                                 <div className="item-left">
                                     <span className="item-amount">{expense.amountFormatted}</span>
@@ -112,7 +111,7 @@ export default function DashboardPage() {
                     <Link to="/expenses" className="link-action">View All</Link>
                 </div>
 
-                {expenses.length === 0 ? (
+                {recent.length === 0 ? (
                     <EmptyState
                         title="No expenses yet"
                         description={
@@ -130,7 +129,7 @@ export default function DashboardPage() {
                     />
                 ) : (
                     <div className="recent-list">
-                        {expenses.slice(0, 5).map((expense) => (
+                        {recent.map((expense) => (
                             <Link
                                 key={expense.id}
                                 to={`/expenses/${expense.id}`}

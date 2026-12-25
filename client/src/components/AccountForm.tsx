@@ -29,6 +29,7 @@ const STRENGTH_BARS: Record<PasswordStrength, number> = {
 const MIN_PASSWORD_LENGTH = 8;
 
 export interface AccountDetails {
+    companyName: string;
     firstName: string;
     lastName: string;
     email: string;
@@ -38,8 +39,8 @@ export interface AccountDetails {
 interface AccountFormProps {
     tagline: string;
     submitLabel: string;
-    /** Off when the email address is already known, i.e. for invitations */
-    askForEmail: boolean;
+    /** Also ask for the company name and email. Off for invitations, which settle both. */
+    isNewCompany: boolean;
     createAccount: (details: AccountDetails) => Promise<Session>;
     onSignedIn: () => void;
     children?: ReactNode;
@@ -49,13 +50,14 @@ interface AccountFormProps {
 export function AccountForm({
     tagline,
     submitLabel,
-    askForEmail,
+    isNewCompany,
     createAccount,
     onSignedIn,
     children,
 }: AccountFormProps) {
     const login = useAuthStore((s) => s.login);
     const [fullName, setFullName] = useState('');
+    const [companyName, setCompanyName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -68,7 +70,8 @@ export function AccountForm({
         e.preventDefault();
         setError('');
         if (!fullName.trim()) { setError('Please enter your full name.'); return; }
-        if (askForEmail && !email.includes('@')) { setError('Please enter a valid work email.'); return; }
+        if (isNewCompany && !companyName.trim()) { setError('Please enter your company name.'); return; }
+        if (isNewCompany && !email.includes('@')) { setError('Please enter a valid work email.'); return; }
         if (password.length < MIN_PASSWORD_LENGTH) {
             setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
             return;
@@ -76,7 +79,7 @@ export function AccountForm({
 
         setIsLoading(true);
         try {
-            const session = await createAccount({ ...splitFullName(fullName), email, password });
+            const session = await createAccount({ companyName, ...splitFullName(fullName), email, password });
             login(session.user, session.token);
             onSignedIn();
         } catch (err) {
@@ -126,7 +129,25 @@ export function AccountForm({
                         </div>
                     </div>
 
-                    {askForEmail && (
+                    {isNewCompany && (
+                        <div className="auth-field">
+                            <label htmlFor="reg-company" className="auth-label">Company Name</label>
+                            <div className="auth-input-wrapper">
+                                <span className="material-symbols-outlined auth-input-icon">apartment</span>
+                                <input
+                                    id="reg-company" type="text"
+                                    className="auth-input"
+                                    placeholder="Your company"
+                                    value={companyName}
+                                    onChange={(e) => setCompanyName(e.target.value)}
+                                    maxLength={100}
+                                    autoComplete="organization" required
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {isNewCompany && (
                         <div className="auth-field">
                             <label htmlFor="reg-email" className="auth-label">Work Email</label>
                             <div className="auth-input-wrapper">

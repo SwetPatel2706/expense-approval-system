@@ -16,5 +16,8 @@ export const userApi = {
             body: JSON.stringify({ email, role }),
         }),
 
+    renameCompany: (name: string) =>
+        fetchClient<{ id: string; name: string }>('/company', { method: 'PATCH', body: JSON.stringify({ name }) }),
+
     cancelInvite: (id: string) => fetchClient<void>(`/users/invites/${id}`, { method: 'DELETE' }),
 };

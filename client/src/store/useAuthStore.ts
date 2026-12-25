@@ -13,20 +13,9 @@ interface AuthState {
     isRestoring: boolean;
     login: (user: User, token: string) => void;
     logout: () => void;
+    setCompanyName: (companyName: string) => void;
     restoreSession: () => Promise<void>;
 }
-
-/**
- * Demo credentials for reference (seeded in the database):
- *   employee@example.com / password123
- *   manager@example.com  / password123
- *   admin@example.com    / password123
- */
-export const DEMO_CREDENTIALS = [
-    { email: 'employee@example.com', role: 'EMPLOYEE' },
-    { email: 'manager@example.com', role: 'MANAGER' },
-    { email: 'admin@example.com', role: 'ADMIN' },
-] as const;
 
 /**
  * Auth state. The token is kept in sessionStorage so that a page reload does not
@@ -48,6 +37,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         sessionStorage.removeItem(TOKEN_KEY);
         set({ user: null, token: null, isAuthenticated: false, isRestoring: false });
     },
+
+    setCompanyName: (companyName) => set(({ user }) => ({ user: user && { ...user, companyName } })),
 
     restoreSession: async () => {
         const token = sessionStorage.getItem(TOKEN_KEY);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '../types';
 
-const user: User = { id: 'u1', email: 'emma@example.com', role: 'EMPLOYEE', companyId: 'c1' };
+const user: User = { id: 'u1', email: 'emma@example.com', role: 'EMPLOYEE', companyId: 'c1', companyName: 'Acme' };
 const TOKEN_KEY = 'nexus.token';
 
 const json = (status: number, body: unknown) =>

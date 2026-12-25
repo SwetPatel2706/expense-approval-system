@@ -32,7 +32,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
                 </div>
                 <div className="brand-text">
                     <h1>Nexus</h1>
-                    <p>Expense Portal</p>
+                    <p title={user.companyName}>{user.companyName}</p>
                 </div>
             </div>
 

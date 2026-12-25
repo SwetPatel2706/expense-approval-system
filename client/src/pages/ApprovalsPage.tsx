@@ -1,29 +1,27 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { approvalApi } from '../api/approval.api';
+import { toExpensePage } from '../adapters/expense.adapter';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { InlineError } from '../components/InlineError';
 import { Loader } from '../components/Loader';
+import { LoadMore } from '../components/LoadMore';
 import { StatusBadge } from '../components/StatusBadge';
-import { usePendingApprovals } from '../hooks/usePendingApprovals';
+import { useDebounced } from '../hooks/useDebounced';
+import { usePagedData } from '../hooks/usePagedData';
 import './ApprovalsPage.css';
 
 export default function ApprovalsPage() {
-    // ✅ Single source of truth: pending approvals from server
-    const { pendingExpenses, loading, error, reload } = usePendingApprovals();
     const [search, setSearch] = useState('');
+    const query = useDebounced(search.trim());
 
-    if (loading) return <Loader />;
-    if (error) return <ErrorState message={error} onRetry={reload} />;
-
-    const query = search.trim().toLowerCase();
-    const matches = pendingExpenses.filter((expense) =>
-        [
-            expense.submitterLabel,
-            expense.category,
-            expense.amountFormatted,
-            String(expense.amountRaw),
-        ].some((text) => text.toLowerCase().includes(query)),
+    const load = useCallback(
+        async (cursor?: string) => toExpensePage(await approvalApi.getPendingApprovals({ q: query, cursor })),
+        [query],
     );
+    const { items: expenses, hasMore, loadingMore, error, loadMore, reload } = usePagedData(load);
+    const hasNothingPending = expenses?.length === 0 && !query && !search;
 
     return (
         <div>
@@ -32,14 +30,15 @@ export default function ApprovalsPage() {
                 <p>Review and action expenses waiting for your decision</p>
             </header>
 
-            {pendingExpenses.length > 0 && (
+            {!hasNothingPending && (
                 <div className="section-filters">
                     <div className="search-bar">
                         <span className="material-symbols-outlined search-icon">search</span>
                         <input
                             type="search"
                             className="search-input"
-                            placeholder="Search by person, category or amount"
+                            placeholder="Search by person, category or exact amount"
+                            maxLength={100}
                             aria-label="Search pending approvals"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
@@ -48,16 +47,18 @@ export default function ApprovalsPage() {
                 </div>
             )}
 
-            {pendingExpenses.length === 0 ? (
+            {!expenses ? (
+                error ? <ErrorState message={error} onRetry={reload} /> : <Loader />
+            ) : hasNothingPending ? (
                 <EmptyState
                     title="All caught up!"
                     description="You have no pending approvals at this time."
                     icon="check_circle"
                 />
-            ) : matches.length === 0 ? (
+            ) : expenses.length === 0 ? (
                 <EmptyState
                     title="No matches"
-                    description={`No pending approvals match "${search.trim()}".`}
+                    description={`No pending approvals match "${query}".`}
                     icon="search_off"
                 />
             ) : (
@@ -74,7 +75,7 @@ export default function ApprovalsPage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {matches.map((expense) => (
+                            {expenses.map((expense) => (
                                 <tr key={expense.id}>
                                     <td className="expenses-table-amount">{expense.amountFormatted}</td>
                                     <td>{expense.category}</td>
@@ -105,6 +106,9 @@ export default function ApprovalsPage() {
                     </table>
                 </div>
             )}
+
+            {expenses && error && <InlineError message={error} onRetry={reload} />}
+            <LoadMore hasMore={hasMore} loading={loadingMore} onClick={loadMore} />
         </div>
     );
 }

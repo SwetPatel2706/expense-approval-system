@@ -1,5 +1,6 @@
 import { fetchClient } from './client';
-import type { Expense } from '../types';
+import { toQuery } from './http';
+import type { Expense, Page } from '../types';
 
 export interface ActOnApprovalPayload {
     action: 'APPROVE' | 'REJECT';
@@ -7,11 +8,9 @@ export interface ActOnApprovalPayload {
 }
 
 export const approvalApi = {
-    /**
-     * Returns expenses that are 100% actionable by the current user.
-     * This is the ONLY authoritative source of action eligibility.
-     */
-    getPendingApprovals: () => fetchClient<Expense[]>('/approvals/pending'),
+    /** Expenses the current user can decide on now, oldest first. */
+    getPendingApprovals: (params: { q?: string; cursor?: string; limit?: number } = {}) =>
+        fetchClient<Page<Expense>>(`/approvals/pending${toQuery(params)}`),
 
     actOnApproval: (expenseId: string, data: ActOnApprovalPayload) =>
         fetchClient<Expense>(`/approvals/${expenseId}/act`, {

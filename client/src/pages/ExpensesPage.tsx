@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { expenseApi } from '../api/expense.api';
 import { getErrorMessage } from '../api/http';
-import { toExpenseViewModelList } from '../adapters/expense.adapter';
+import { toExpensePage } from '../adapters/expense.adapter';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { ExpenseCard } from '../components/ExpenseCard';
+import { InlineError } from '../components/InlineError';
 import { Loader } from '../components/Loader';
-import { StatusBadge } from '../components/StatusBadge';
-import { useAsyncData } from '../hooks/useAsyncData';
+import { LoadMore } from '../components/LoadMore';
+import { usePagedData } from '../hooks/usePagedData';
 import { useAuthStore } from '../store/useAuthStore';
 import { useToastStore } from '../store/useToastStore';
 import type { ApprovalState } from '../types';
@@ -23,16 +25,19 @@ const FILTER_LABELS: Record<'ALL' | ApprovalState, string> = {
 };
 type FilterType = keyof typeof FILTER_LABELS;
 
-const loadExpenses = async () => toExpenseViewModelList(await expenseApi.getExpenses());
-
 export default function ExpensesPage() {
-    const isAdmin = useAuthStore((s) => s.user?.role === 'ADMIN');
+    const user = useAuthStore((s) => s.user);
+    const isAdmin = user?.role === 'ADMIN';
     const addToast = useToastStore((s) => s.addToast);
-    const { data: expenses, error, reload } = useAsyncData(loadExpenses);
     const [filter, setFilter] = useState<FilterType>('ALL');
     const [submittingId, setSubmittingId] = useState<string | null>(null);
 
-    if (!expenses) return error ? <ErrorState message={error} onRetry={reload} /> : <Loader />;
+    const load = useCallback(
+        async (cursor?: string) =>
+            toExpensePage(await expenseApi.getExpenses({ cursor, state: filter === 'ALL' ? undefined : filter })),
+        [filter],
+    );
+    const { items: expenses, hasMore, loadingMore, error, loadMore, reload } = usePagedData(load);
 
     const handleSubmit = async (id: string) => {
         setSubmittingId(id);
@@ -46,15 +51,55 @@ export default function ExpensesPage() {
         setSubmittingId(null);
     };
 
-    // The server already sorts newest first
-    const visible = expenses.filter((e) => filter === 'ALL' || e.approvalState === filter);
-
     const createLink = (
         <Link to="/expenses/new" className="btn btn--primary">
             <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>add_circle</span>
             Create Expense
         </Link>
     );
+
+    const renderList = () => {
+        if (!expenses) return error ? <ErrorState message={error} onRetry={reload} /> : <Loader />;
+
+        if (expenses.length === 0) {
+            return (
+                <EmptyState
+                    title={filter === 'ALL' ? 'No expenses yet' : `No ${FILTER_LABELS[filter].toLowerCase()} expenses`}
+                    description={
+                        filter !== 'ALL'
+                            ? 'Try another filter.'
+                            : isAdmin
+                                ? 'Expenses appear here once your team submits them.'
+                                : 'Create a new expense to get started.'
+                    }
+                    action={filter === 'ALL' && !isAdmin && createLink}
+                />
+            );
+        }
+
+        return (
+            <>
+                <div className="expenses-list">
+                    {expenses.map((expense) => (
+                        <ExpenseCard
+                            key={expense.id}
+                            expense={expense}
+                            showSubmitter={isAdmin}
+                            onSubmit={
+                                expense.isDraft && expense.ownerId === user?.id
+                                    ? () => handleSubmit(expense.id)
+                                    : undefined
+                            }
+                            isSubmitting={submittingId === expense.id}
+                            disabled={submittingId !== null}
+                        />
+                    ))}
+                </div>
+                {error && <InlineError message={error} onRetry={reload} />}
+                <LoadMore hasMore={hasMore} loading={loadingMore} onClick={loadMore} />
+            </>
+        );
+    };
 
     return (
         <div>
@@ -86,59 +131,7 @@ export default function ExpensesPage() {
                     ))}
             </div>
 
-            {visible.length === 0 ? (
-                <EmptyState
-                    title={filter === 'ALL' ? 'No expenses yet' : `No ${FILTER_LABELS[filter].toLowerCase()} expenses`}
-                    description={
-                        filter !== 'ALL'
-                            ? 'Try another filter.'
-                            : isAdmin
-                                ? 'Expenses appear here once your team submits them.'
-                                : 'Create a new expense to get started.'
-                    }
-                    action={filter === 'ALL' && !isAdmin && createLink}
-                />
-            ) : (
-                <div className="expenses-list">
-                    {visible.map((expense) => (
-                        <div key={expense.id} className="expense-card">
-                            <Link to={`/expenses/${expense.id}`} className="expense-card-main">
-                                <span className="expense-card-amount-row">
-                                    <span className="expense-amount">{expense.amountFormatted}</span>
-                                    <StatusBadge status={expense.approvalState} />
-                                </span>
-                                <span className="expense-meta">
-                                    <span>{expense.category}</span>
-                                    <span className="expense-divider">•</span>
-                                    {isAdmin && (
-                                        <>
-                                            <span>{expense.submitterLabel}</span>
-                                            <span className="expense-divider">•</span>
-                                        </>
-                                    )}
-                                    <span>{expense.createdAtLabel}</span>
-                                </span>
-                            </Link>
-                            <div className="expense-card-actions">
-                                {expense.isDraft ? (
-                                    <button
-                                        type="button"
-                                        className="submit-pill"
-                                        disabled={submittingId !== null}
-                                        onClick={() => handleSubmit(expense.id)}
-                                    >
-                                        {submittingId === expense.id ? 'Submitting...' : 'Submit for approval'}
-                                    </button>
-                                ) : (
-                                    <span className="material-symbols-outlined chevron-icon" aria-hidden="true">
-                                        chevron_right
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            )}
+            {renderList()}
         </div>
     );
 }

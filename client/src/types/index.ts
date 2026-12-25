@@ -18,6 +18,7 @@ export interface Person {
 /** The signed-in user. */
 export interface User extends Person {
     companyId: string;
+    companyName: string;
 }
 
 /** Response of every endpoint that signs someone in. */
@@ -39,16 +40,44 @@ export interface Expense {
     userId: string;
     companyId: string;
     createdAt: string;
+    submittedAt: string | null;
     approvalSteps?: ApprovalStep[];
     user?: Person;
+}
+
+/** What the signed-in user may do with an expense right now, decided by the server. */
+export interface ExpensePermissions {
+    canEdit: boolean;
+    canWithdraw: boolean;
+    canDecide: boolean;
+}
+
+export interface ExpenseDetail extends Expense {
+    permissions: ExpensePermissions;
+}
+
+/** One page of a list. Pass `nextCursor` to get the next one; null means there is none. */
+export interface Page<T> {
+    items: T[];
+    nextCursor: string | null;
+}
+
+export interface ExpenseSummary {
+    counts: Record<ApprovalState, number>;
+    submittedTotals: { currency: string; amount: string }[];
+    awaitingMyDecision: number;
 }
 
 export interface ApprovalStep {
     id: string;
     expenseId: string;
+    /** 1 for the first submission, +1 each time a withdrawn expense is resubmitted */
+    round: number;
     stepOrder: number;
     approverRole: 'MANAGER' | 'ADMIN';
-    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SKIPPED';
+    /** Set when the submission this step belongs to was withdrawn */
+    deletedAt: string | null;
     actions: ApprovalAction[];
 }
 

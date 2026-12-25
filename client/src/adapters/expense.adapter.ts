@@ -1,4 +1,4 @@
-import type { Expense, ApprovalStep, ApprovalAction, ExpenseStatus, ApprovalState } from '../types';
+import type { Expense, ExpenseDetail, ExpensePermissions, ApprovalStep, ApprovalAction, ApprovalState, Page } from '../types';
 import { formatMoney } from './money';
 import { getDisplayName, getInitials } from './person';
 
@@ -20,7 +20,9 @@ export interface ApprovalStepViewModel {
     id: string;
     stepOrder: number;
     approverRole: 'MANAGER' | 'ADMIN';
-    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SKIPPED';
+    /** True for steps of an earlier submission that was withdrawn */
+    isSuperseded: boolean;
     /** The step the expense is waiting on right now */
     isActive: boolean;
     actions: ApprovalActionViewModel[];
@@ -30,11 +32,10 @@ export interface ExpenseViewModel {
     id: string;
     /** Pre-formatted with Intl.NumberFormat, e.g. "$1,500.00" */
     amountFormatted: string;
-    /** Raw numeric value for arithmetic (e.g. dashboard totals) */
+    /** Raw numeric value, for the edit form */
     amountRaw: number;
     currency: string;
     category: string;
-    status: ExpenseStatus;
     approvalState: ApprovalState;
     ownerId: string;
     /** Submitter's name, or email if no name is set */
@@ -42,7 +43,8 @@ export interface ExpenseViewModel {
     /** For avatar initials */
     submitterInitials: string;
     createdAtLabel: string;
-    createdAtIso: string;
+    /** Null while the expense is a draft */
+    submittedAtLabel: string | null;
     /** Convenience flag: approvalState === 'DRAFT' */
     isDraft: boolean;
     approvalSteps: ApprovalStepViewModel[];
@@ -68,7 +70,8 @@ function toApprovalStepViewModel(dto: ApprovalStep, expense: Expense): ApprovalS
         stepOrder: dto.stepOrder,
         approverRole: dto.approverRole,
         status: dto.status,
-        isActive: expense.approvalState === 'IN_REVIEW' && expense.activeStepOrder === dto.stepOrder,
+        isSuperseded: dto.deletedAt !== null,
+        isActive: dto.deletedAt === null && expense.approvalState === 'IN_REVIEW' && expense.activeStepOrder === dto.stepOrder,
         actions: dto.actions.map(toApprovalActionViewModel),
     };
 }
@@ -82,18 +85,28 @@ export function toExpenseViewModel(dto: Expense): ExpenseViewModel {
         amountRaw,
         currency: dto.currency,
         category: dto.category,
-        status: dto.status,
         approvalState: dto.approvalState,
         ownerId: dto.userId,
         submitterLabel: dto.user ? getDisplayName(dto.user) : 'Unknown user',
         submitterInitials: dto.user ? getInitials(dto.user) : '?',
         createdAtLabel: new Date(dto.createdAt).toLocaleDateString(),
-        createdAtIso: dto.createdAt,
+        submittedAtLabel: dto.submittedAt ? new Date(dto.submittedAt).toLocaleDateString() : null,
         isDraft: dto.approvalState === 'DRAFT',
-        approvalSteps: (dto.approvalSteps ?? []).map((step) => toApprovalStepViewModel(step, dto)),
+        // Steps of a withdrawn submission matter only if someone acted on them
+        approvalSteps: (dto.approvalSteps ?? [])
+            .filter((step) => step.deletedAt === null || step.actions.length > 0)
+            .map((step) => toApprovalStepViewModel(step, dto)),
     };
 }
 
-export function toExpenseViewModelList(dtos: Expense[]): ExpenseViewModel[] {
-    return dtos.map(toExpenseViewModel);
+export interface ExpenseDetailViewModel extends ExpenseViewModel {
+    permissions: ExpensePermissions;
+}
+
+export function toExpenseDetailViewModel(dto: ExpenseDetail): ExpenseDetailViewModel {
+    return { ...toExpenseViewModel(dto), permissions: dto.permissions };
+}
+
+export function toExpensePage(page: Page<Expense>): Page<ExpenseViewModel> {
+    return { ...page, items: page.items.map(toExpenseViewModel) };
 }

@@ -14,7 +14,7 @@ export default function AcceptInvitePage() {
         <AccountForm
             tagline="You've been invited to join your team. Choose a password to get started."
             submitLabel="Join Team"
-            askForEmail={false}
+            isNewCompany={false}
             createAccount={({ firstName, lastName, password }) =>
                 authApi.acceptInvite({ token, firstName, lastName, password })
             }

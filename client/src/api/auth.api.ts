@@ -2,6 +2,7 @@ import { publicFetch } from './http';
 import type { Session, User } from '../types';
 
 export interface RegisterPayload {
+    companyName?: string;
     firstName: string;
     lastName?: string;
     email: string;

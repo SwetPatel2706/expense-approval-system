@@ -22,6 +22,9 @@ export default function AdminInviteUsersPage() {
     const addToast = useToastStore((s) => s.addToast);
     const { data, error, reload } = useAsyncData(loadDirectory);
 
+    const savedCompanyName = useAuthStore((s) => s.user?.companyName ?? '');
+    const setSavedCompanyName = useAuthStore((s) => s.setCompanyName);
+    const [companyName, setCompanyName] = useState(savedCompanyName);
     const [email, setEmail] = useState('');
     const [role, setRole] = useState<Role>('EMPLOYEE');
     const [inviteLink, setInviteLink] = useState<{ email: string; url: string } | null>(null);
@@ -58,6 +61,14 @@ export default function AdminInviteUsersPage() {
             addToast('Invitation cancelled', 'success');
         });
 
+    const renameCompany = () =>
+        run(async () => {
+            const { name } = await userApi.renameCompany(companyName);
+            setSavedCompanyName(name);
+            setCompanyName(name);
+            addToast('Company name saved', 'success');
+        });
+
     const updateUser = (user: DirectoryUser, change: { role?: Role; active?: boolean }) =>
         run(async () => {
             await userApi.updateUser(user.id, change);
@@ -80,6 +91,35 @@ export default function AdminInviteUsersPage() {
                 <h2>User Management</h2>
                 <p>Invite people to your company and manage their access</p>
             </header>
+
+            <section className="admin-card">
+                <form
+                    className="admin-invite-form"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        void renameCompany();
+                    }}
+                >
+                    <label htmlFor="company-name" className="admin-label">Company name</label>
+                    <div className="admin-invite-link-row">
+                        <input
+                            id="company-name"
+                            className="admin-input"
+                            value={companyName}
+                            onChange={(e) => setCompanyName(e.target.value)}
+                            maxLength={100}
+                            required
+                        />
+                        <button
+                            type="submit"
+                            className="btn btn--secondary"
+                            disabled={busy || !companyName.trim() || companyName.trim() === savedCompanyName}
+                        >
+                            Save
+                        </button>
+                    </div>
+                </form>
+            </section>
 
             <section className="admin-card">
                 <div className="admin-card-header">

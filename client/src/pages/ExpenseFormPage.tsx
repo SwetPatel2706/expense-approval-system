@@ -3,12 +3,11 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { expenseApi } from '../api/expense.api';
 import type { ExpensePayload } from '../api/expense.api';
 import { getErrorMessage } from '../api/http';
-import { toExpenseViewModel } from '../adapters/expense.adapter';
-import { CURRENCIES, getCurrencySymbol } from '../adapters/money';
+import { toExpenseDetailViewModel } from '../adapters/expense.adapter';
+import { CURRENCIES, getCurrencyDecimals, getCurrencySymbol } from '../adapters/money';
 import { ErrorState } from '../components/ErrorState';
 import { Loader } from '../components/Loader';
 import { useAsyncData } from '../hooks/useAsyncData';
-import { useAuthStore } from '../store/useAuthStore';
 import { useToastStore } from '../store/useToastStore';
 import './ExpenseFormPage.css';
 
@@ -22,14 +21,13 @@ export default function ExpenseFormPage() {
 }
 
 function EditExpense({ id }: { id: string }) {
-    const userId = useAuthStore((s) => s.user?.id);
-    const load = useCallback(async () => toExpenseViewModel(await expenseApi.getExpenseById(id)), [id]);
+    const load = useCallback(async () => toExpenseDetailViewModel(await expenseApi.getExpenseById(id)), [id]);
     const { data: expense, error, reload } = useAsyncData(load);
 
     if (!expense) return error ? <ErrorState message={error} onRetry={reload} /> : <Loader />;
 
     // Only your own drafts can be edited; the server enforces this too
-    if (!expense.isDraft || expense.ownerId !== userId) {
+    if (!expense.permissions.canEdit) {
         return <Navigate to={`/expenses/${id}`} replace />;
     }
 
@@ -64,7 +62,12 @@ function ExpenseForm({ id, initial }: { id?: string; initial?: ExpensePayload })
         const value = Number(amount);
         if (!amount || !(value > 0)) return 'Amount must be greater than 0';
         if (value > MAX_AMOUNT) return 'Amount is too large';
-        if (!/^\d*\.?\d{0,2}$/.test(amount)) return 'Amount can have at most 2 decimal places';
+        const decimals = getCurrencyDecimals(currency);
+        if ((amount.split('.')[1] ?? '').length > decimals) {
+            return decimals === 0
+                ? `${currency} amounts can't have decimals`
+                : `${currency} amounts can have at most ${decimals} decimal places`;
+        }
         return '';
     };
 
@@ -105,8 +108,8 @@ function ExpenseForm({ id, initial }: { id?: string; initial?: ExpensePayload })
                                 id="expense-amount"
                                 type="number"
                                 inputMode="decimal"
-                                step="0.01"
-                                min="0.01"
+                                step="any"
+                                min="0"
                                 className="form-input input-with-addon"
                                 placeholder="0.00"
                                 value={amount}

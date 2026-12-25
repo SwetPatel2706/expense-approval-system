@@ -55,6 +55,15 @@ export async function publicFetch<T>(endpoint: string, options: RequestInit = {}
     return (await response.json()) as T;
 }
 
+/** Builds "?a=1&b=2", leaving out empty values. */
+export function toQuery(params: Record<string, string | number | undefined>): string {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== '') query.set(key, String(value));
+    }
+    return query.size > 0 ? `?${query}` : '';
+}
+
 export function getErrorMessage(err: unknown, fallback: string): string {
     return err instanceof ApiError ? err.message : fallback;
 }
