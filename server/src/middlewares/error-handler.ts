@@ -31,6 +31,14 @@ export function errorHandler(
     });
   }
 
+  // Client errors raised by Express itself (malformed JSON, body too large)
+  if (isHttpClientError(err)) {
+    return res.status(err.status).json({
+      errorCode: ERROR_CODE.BAD_REQUEST,
+      message: err.message,
+    });
+  }
+
   // Unknown / programming error
   console.error(err);
 
@@ -38,4 +46,14 @@ export function errorHandler(
     errorCode: ERROR_CODE.INTERNAL_SERVER_ERROR,
     message: "Something went wrong",
   });
+}
+
+function isHttpClientError(err: unknown): err is Error & { status: number } {
+  return (
+    err instanceof Error &&
+    "status" in err &&
+    typeof err.status === "number" &&
+    err.status >= 400 &&
+    err.status < 500
+  );
 }

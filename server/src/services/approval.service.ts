@@ -5,58 +5,42 @@ import { ERROR_CODE } from "../errors/error-codes.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
 import { AuthContext } from "../auth.types.js";
 import { getApprovalSteps } from "../config/approval-flow.config.js";
+import { changeOwnDraft } from "./expense.service.js";
 
 /**
- * Starts the approval flow for an expense.
- * Moves expense from DRAFT -> IN_REVIEW and creates initial steps.
- * @param {string} expenseId - The ID of the expense to be approved.
- * @param {AuthContext} auth - The authentication context of the user.
- * @returns {Promise<Expense>} - The updated expense object.
+ * Starts the approval flow for the user's own draft.
+ * Moves the expense from DRAFT -> IN_REVIEW and creates its approval steps.
  */
 export async function startApprovalFlow(
   expenseId: string,
   auth: AuthContext
 ): Promise<Expense> {
   return prisma.$transaction(async (tx) => {
-    // 1. Fetch & Guard
-    const expense = await getExpenseOrThrow(tx, expenseId, auth.companyId);
+    const steps = getApprovalSteps(auth.role);
 
-    if (expense.approvalState !== "DRAFT") {
-      throw new AppError(
-        "Expense must be in DRAFT state to submit",
-        HTTP_STATUS.CONFLICT,
-        ERROR_CODE.RESOURCE_CONFLICT
-      );
-    }
-
-    if (expense.userId !== auth.userId) {
-      throw new AppError(
-        "Cannot submit another user's expense",
-        HTTP_STATUS.FORBIDDEN,
-        ERROR_CODE.AUTH_FORBIDDEN
-      );
-    }
-
-    // 2. State Transition: DRAFT -> IN_REVIEW
-    const steps = getApprovalSteps(expense);
+    // Claiming the draft first means that of two concurrent submits, one gets a 409.
+    await changeOwnDraft(
+      tx,
+      expenseId,
+      {
+        approvalState: "IN_REVIEW",
+        activeStepOrder: steps[0].order,
+        updatedBy: auth.userId,
+      },
+      auth
+    );
 
     await tx.approvalStep.createMany({
       data: steps.map((step) => ({
         expenseId,
         stepOrder: step.order,
         approverRole: step.role,
+        createdBy: auth.userId,
+        updatedBy: auth.userId,
       })),
     });
 
-    const updatedExpense = await tx.expense.update({
-      where: { id: expenseId },
-      data: {
-        approvalState: "IN_REVIEW",
-        activeStepOrder: 1,
-      },
-    });
-
-    return updatedExpense;
+    return tx.expense.findUniqueOrThrow({ where: { id: expenseId } });
   });
 }
 
@@ -76,27 +60,16 @@ export async function actOnExpenseApproval(
     validateExpenseState(expense);
 
     const activeStep = getActiveStepOrThrow(expense);
-    validateActorIsApprover(activeStep, auth);
+    validateActorIsApprover(expense, activeStep, auth);
 
-    // 2. Record Action
-    // Note: expenseId is accessible via step.expenseId (relation)
-    await tx.approvalAction.create({
-      data: {
-        stepId: activeStep.id,
-        actorUserId: auth.userId,
-        action: action === "APPROVE" ? "APPROVE" : "REJECT",
-        comment: comment,
-      },
-    });
-
-    // 3. Update Step Status - Atomic Check
+    // 2. Update Step Status - Atomic Check
     const newStepStatus = action === "APPROVE" ? "APPROVED" : "REJECTED";
     const updateResult = await tx.approvalStep.updateMany({
       where: {
         id: activeStep.id,
         status: "PENDING"
       },
-      data: { status: newStepStatus },
+      data: { status: newStepStatus, updatedBy: auth.userId },
     });
 
     if (updateResult.count === 0) {
@@ -107,15 +80,27 @@ export async function actOnExpenseApproval(
       );
     }
 
+    // 3. Record Action
+    await tx.approvalAction.create({
+      data: {
+        stepId: activeStep.id,
+        actorUserId: auth.userId,
+        action,
+        comment: comment || null,
+        createdBy: auth.userId,
+        updatedBy: auth.userId,
+      },
+    });
+
     // 4. Update Expense State
     if (action === "REJECT") {
-      return await transitionToRejected(tx, expenseId);
+      return await transitionToRejected(tx, expenseId, auth.userId);
     } else {
       const nextStep = expense.approvalSteps.find(s => s.stepOrder === activeStep.stepOrder + 1);
       if (nextStep) {
-        return await transitionToNextStep(tx, expenseId, nextStep.stepOrder);
+        return await transitionToNextStep(tx, expenseId, nextStep.stepOrder, auth.userId);
       } else {
-        return await transitionToApproved(tx, expenseId);
+        return await transitionToApproved(tx, expenseId, auth.userId);
       }
     }
   });
@@ -123,32 +108,13 @@ export async function actOnExpenseApproval(
 
 // --- Internal Helpers ---
 
-async function getExpenseOrThrow(
-  tx: Prisma.TransactionClient,
-  expenseId: string,
-  companyId: string
-) {
-  const expense = await tx.expense.findFirst({
-    where: { id: expenseId, companyId },
-  });
-
-  if (!expense) {
-    throw new AppError(
-      "Expense not found",
-      HTTP_STATUS.NOT_FOUND,
-      ERROR_CODE.RESOURCE_NOT_FOUND
-    );
-  }
-  return expense;
-}
-
 async function getExpenseWithStepsOrThrow(
   tx: Prisma.TransactionClient,
   expenseId: string,
   companyId: string
 ) {
   const expense = await tx.expense.findFirst({
-    where: { id: expenseId, companyId },
+    where: { id: expenseId, companyId, deletedAt: null },
     include: { approvalSteps: { orderBy: { stepOrder: "asc" } } },
   });
 
@@ -198,8 +164,31 @@ function getActiveStepOrThrow(expense: Expense & { approvalSteps: ApprovalStep[]
   return step;
 }
 
-function validateActorIsApprover(step: ApprovalStep, auth: AuthContext) {
+function validateActorIsApprover(
+  expense: Expense & { approvalSteps: ApprovalStep[] },
+  step: ApprovalStep,
+  auth: AuthContext
+) {
+  if (expense.userId === auth.userId) {
+    throw new AppError(
+      "You cannot approve or reject your own expense",
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODE.AUTH_FORBIDDEN
+    );
+  }
   if (auth.role !== step.approverRole) {
+    // A colleague with the same role got there first and the flow moved on
+    const alreadyDecided = expense.approvalSteps.some(
+      (s) => s.approverRole === auth.role && s.status !== "PENDING"
+    );
+    if (alreadyDecided) {
+      throw new AppError(
+        "This step has already been actioned",
+        HTTP_STATUS.CONFLICT,
+        ERROR_CODE.RESOURCE_CONFLICT
+      );
+    }
+
     throw new AppError(
       `Only ${step.approverRole} can approve this step`,
       HTTP_STATUS.FORBIDDEN,
@@ -210,11 +199,13 @@ function validateActorIsApprover(step: ApprovalStep, auth: AuthContext) {
 
 async function transitionToRejected(
   tx: Prisma.TransactionClient,
-  expenseId: string
+  expenseId: string,
+  actorId: string
 ) {
   return await tx.expense.update({
     where: { id: expenseId },
     data: {
+      updatedBy: actorId,
       approvalState: "REJECTED",
       status: "REJECTED",
       activeStepOrder: null,
@@ -225,11 +216,13 @@ async function transitionToRejected(
 async function transitionToNextStep(
   tx: Prisma.TransactionClient,
   expenseId: string,
-  nextStepOrder: number
+  nextStepOrder: number,
+  actorId: string
 ) {
   return await tx.expense.update({
     where: { id: expenseId },
     data: {
+      updatedBy: actorId,
       activeStepOrder: nextStepOrder,
       // Status remains PENDING
     },
@@ -238,11 +231,13 @@ async function transitionToNextStep(
 
 async function transitionToApproved(
   tx: Prisma.TransactionClient,
-  expenseId: string
+  expenseId: string,
+  actorId: string
 ) {
   return await tx.expense.update({
     where: { id: expenseId },
     data: {
+      updatedBy: actorId,
       approvalState: "APPROVED",
       status: "APPROVED",
       activeStepOrder: null,

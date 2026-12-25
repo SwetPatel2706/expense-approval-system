@@ -1,14 +1,27 @@
 // server/src/services/auth.service.ts
 
+import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
 import prisma from "../db.js";
 import { env } from "../config/env.config.js";
+import { HTTP_STATUS } from "../constants/http-status.js";
+import { AppError } from "../errors/app-error.js";
+import { ERROR_CODE } from "../errors/error-codes.js";
 import type { AuthRole } from "../auth.types.js";
+import type { AcceptInviteBody, RegisterBody } from "../schemas/auth.schema.js";
+import { hashInviteToken } from "./invite-token.js";
+
+const BCRYPT_ROUNDS = 10;
+
+// Compared against when the account doesn't exist, so that unknown emails take
+// as long to reject as wrong passwords.
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", BCRYPT_ROUNDS);
 
 export interface TokenPayload {
-  sub: string;       // userId
+  sub: string; // userId
   email: string;
   companyId: string;
   role: AuthRole;
@@ -23,6 +36,23 @@ export interface SafeUser {
   companyId: string;
 }
 
+const safeUserSelect = {
+  id: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  role: true,
+  companyId: true,
+} satisfies Prisma.UserSelect;
+
+/** Loads a user by id, or null if the account is missing or deactivated. */
+export async function findActiveUser(id: string): Promise<SafeUser | null> {
+  return prisma.user.findFirst({
+    where: { id, deletedAt: null },
+    select: safeUserSelect,
+  });
+}
+
 /**
  * Verifies email + password against the database.
  * Returns the user record (without passwordHash) or null on mismatch.
@@ -33,41 +63,101 @@ export async function validateCredentials(
 ): Promise<SafeUser | null> {
   const user = await prisma.user.findUnique({
     where: { email },
-    select: {
-      id: true,
-      email: true,
-      firstName: true,
-      lastName: true,
-      role: true,
-      companyId: true,
-      passwordHash: true,
-      deletedAt: true,
-    },
+    select: { ...safeUserSelect, passwordHash: true, deletedAt: true },
   });
 
+  const passwordMatches = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+
   // Unknown user, deleted user, or wrong password — same response to prevent enumeration
-  if (!user || user.deletedAt !== null) return null;
+  if (!user || user.deletedAt !== null || !passwordMatches) return null;
 
-  const passwordMatches = await bcrypt.compare(password, user.passwordHash);
-  if (!passwordMatches) return null;
-
-  // Return safe user without passwordHash
-  const { passwordHash: _omit, deletedAt: _omit2, ...safeUser } = user;
-  return safeUser as SafeUser;
+  const { passwordHash: _passwordHash, deletedAt: _deletedAt, ...safeUser } = user;
+  return safeUser;
 }
 
-/**
- * Signs a short-lived JWT access token for the given user.
- */
+/** Creates a new, empty company and its first admin. */
+export async function registerCompanyAdmin(data: RegisterBody): Promise<SafeUser> {
+  const passwordHash = await bcrypt.hash(data.password, BCRYPT_ROUNDS);
+
+  try {
+    return await prisma.user.create({
+      data: {
+        email: data.email,
+        firstName: data.firstName,
+        lastName: data.lastName || null,
+        passwordHash,
+        role: "ADMIN",
+        companyId: `company-${randomUUID()}`,
+      },
+      select: safeUserSelect,
+    });
+  } catch (err) {
+    throw toEmailTakenError(err);
+  }
+}
+
+/** Creates the account for an invited user. Each invite works once. */
+export async function acceptInvite(data: AcceptInviteBody): Promise<SafeUser> {
+  const tokenHash = hashInviteToken(data.token);
+  const passwordHash = await bcrypt.hash(data.password, BCRYPT_ROUNDS);
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const claimed = await tx.userInvite.updateMany({
+        where: { tokenHash, acceptedAt: null, expiresAt: { gt: new Date() } },
+        data: { acceptedAt: new Date() },
+      });
+
+      if (claimed.count === 0) {
+        throw new AppError(
+          "This invitation is invalid or has expired",
+          HTTP_STATUS.BAD_REQUEST,
+          ERROR_CODE.BAD_REQUEST
+        );
+      }
+
+      const invite = await tx.userInvite.findUniqueOrThrow({ where: { tokenHash } });
+
+      return tx.user.create({
+        data: {
+          email: invite.email,
+          firstName: data.firstName,
+          lastName: data.lastName || null,
+          passwordHash,
+          role: invite.role,
+          companyId: invite.companyId,
+          createdBy: invite.invitedById,
+        },
+        select: safeUserSelect,
+      });
+    });
+  } catch (err) {
+    throw toEmailTakenError(err);
+  }
+}
+
+/** Signs a short-lived JWT access token for the given user. */
 export function signToken(user: SafeUser): string {
   const payload: TokenPayload = {
     sub: user.id,
     email: user.email,
     companyId: user.companyId,
-    role: user.role as AuthRole,
+    role: user.role,
   };
 
   return jwt.sign(payload, env.JWT_SECRET, {
+    algorithm: "HS256",
     expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"],
   });
+}
+
+function toEmailTakenError(err: unknown): unknown {
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+    return new AppError(
+      "An account with this email already exists",
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODE.RESOURCE_CONFLICT
+    );
+  }
+  return err;
 }

@@ -1,17 +1,19 @@
-import { PrismaClient } from "@prisma/client";
 import { startApprovalFlow, actOnExpenseApproval } from "../services/approval.service.js";
 import { createExpense } from "../services/expense.service.js";
 import prisma from "../db.js";
 import { AuthContext } from "../auth.types.js";
 
+// Runs one approval and one rejection against the configured database, then
+// removes the records it created. The full suite lives in server/tests.
+//
 // Invariant:
 // - status reflects final outcome (APPROVED / REJECTED)
 // - approvalState reflects workflow progress
 
+const companyId = "comp_" + Date.now();
+
 async function main() {
     console.log("🚀 Starting Approval Flow Verification");
-
-    const companyId = "comp_" + Date.now();
 
     // 1. Setup Users
     console.log("Creating users...");
@@ -20,6 +22,7 @@ async function main() {
             email: `emp_${Date.now()}@test.com`,
             role: "EMPLOYEE",
             companyId,
+            passwordHash: "!", // not a valid hash: these accounts can never sign in
         },
     });
 
@@ -28,6 +31,7 @@ async function main() {
             email: `mgr_${Date.now()}@test.com`,
             role: "MANAGER",
             companyId,
+            passwordHash: "!", // not a valid hash: these accounts can never sign in
         },
     });
 
@@ -36,6 +40,7 @@ async function main() {
             email: `adm_${Date.now()}@test.com`,
             role: "ADMIN",
             companyId,
+            passwordHash: "!", // not a valid hash: these accounts can never sign in
         },
     });
 
@@ -95,11 +100,20 @@ async function main() {
     console.log("\n🎉 All tests passed!");
 }
 
+async function cleanUp() {
+    const inCompany = { expense: { companyId } };
+    await prisma.approvalAction.deleteMany({ where: { step: inCompany } });
+    await prisma.approvalStep.deleteMany({ where: inCompany });
+    await prisma.expense.deleteMany({ where: { companyId } });
+    await prisma.user.deleteMany({ where: { companyId } });
+}
+
 main()
     .catch((e) => {
         console.error(e);
-        process.exit(1);
+        process.exitCode = 1;
     })
     .finally(async () => {
+        await cleanUp();
         await prisma.$disconnect();
     });

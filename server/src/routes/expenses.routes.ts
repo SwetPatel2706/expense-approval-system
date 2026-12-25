@@ -2,7 +2,7 @@ import { Router } from "express";
 import * as expensesController from "../controllers/expense.controller.js";
 import { validate } from "../middlewares/validate.js";
 import { requireAnyRole } from "../middlewares/auth.middleware.js";
-import { createExpenseSchema } from "../schemas/expense.schema.js";
+import { createExpenseSchema, updateExpenseSchema } from "../schemas/expense.schema.js";
 
 const router = Router();
 
@@ -20,10 +20,14 @@ router.post(
     expensesController.createExpense
 );
 
+// Edit or delete a draft (owner only, enforced by the service)
+router.patch("/:id", validate(updateExpenseSchema), expensesController.updateExpense);
+router.delete("/:id", expensesController.deleteExpense);
+
 // Submit expense
 router.post(
     "/:id/submit",
-    requireAnyRole(["EMPLOYEE"]),
+    requireAnyRole(["EMPLOYEE", "MANAGER"]),
     expensesController.submitExpense
 );
 
