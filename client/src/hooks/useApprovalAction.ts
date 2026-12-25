@@ -5,7 +5,7 @@ import { ApiError, getErrorMessage } from '../api/http';
 export type ApprovalOutcome = 'success' | 'conflict' | 'error';
 
 export interface UseApprovalActionResult {
-    act: (action: 'APPROVE' | 'REJECT', comment?: string) => Promise<ApprovalOutcome>;
+    act: (stepId: string, action: 'APPROVE' | 'REJECT', comment?: string) => Promise<ApprovalOutcome>;
     loading: boolean;
     error: string | null;
     clearError: () => void;
@@ -15,7 +15,7 @@ export interface UseApprovalActionResult {
  * Encapsulates a single approval action (APPROVE | REJECT) for the given expense.
  *
  *  - 'success'  → the caller should reload the expense and the pending list
- *  - 'conflict' → 409, someone else already acted; the caller should reload too
+ *  - 'conflict' → 409, someone else acted or the expense changed; the caller should reload too
  *  - 'error'    → anything else; `error` holds the message and a retry is possible
  *
  * The outcome is returned rather than stored, because state set by `act` is not
@@ -26,6 +26,7 @@ export function useApprovalAction(expenseId: string): UseApprovalActionResult {
     const [error, setError] = useState<string | null>(null);
 
     const act = async (
+        stepId: string,
         action: 'APPROVE' | 'REJECT',
         comment?: string,
     ): Promise<ApprovalOutcome> => {
@@ -34,6 +35,7 @@ export function useApprovalAction(expenseId: string): UseApprovalActionResult {
 
         try {
             await approvalApi.actOnApproval(expenseId, {
+                stepId,
                 action,
                 comment: comment?.trim() || undefined,
             });

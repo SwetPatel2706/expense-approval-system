@@ -22,9 +22,13 @@ export function usePagedData<T>(load: (cursor?: string) => Promise<Page<T>>): Pa
     const [state, setState] = useState<{ load: typeof load; page: Page<T> | null; error: string | null }>();
     const [loadingMore, setLoadingMore] = useState(false);
     const latestRequest = useRef(0);
+    const latestLoad = useRef(load);
 
     const request = useCallback(
         async (cursor?: string) => {
+            // A reload after an action may come from before the filter was changed.
+            // It must refresh the list that is on screen now.
+            const load = latestLoad.current;
             const id = ++latestRequest.current;
             setLoadingMore(cursor !== undefined);
             try {
@@ -41,10 +45,11 @@ export function usePagedData<T>(load: (cursor?: string) => Promise<Page<T>>): Pa
             }
             setLoadingMore(false);
         },
-        [load],
+        [],
     );
 
     useEffect(() => {
+        latestLoad.current = load;
         const requests = latestRequest;
         // The state updates happen after the request, not during the effect
         // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -52,7 +57,7 @@ export function usePagedData<T>(load: (cursor?: string) => Promise<Page<T>>): Pa
         return () => {
             requests.current++;
         };
-    }, [request]);
+    }, [load, request]);
 
     // Results of the previous filter are not shown under the new one
     const current = state?.load === load ? state : undefined;

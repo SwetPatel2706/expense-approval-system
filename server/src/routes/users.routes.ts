@@ -1,6 +1,7 @@
 import { Router } from "express";
 import * as usersController from "../controllers/user.controller.js";
 import { requireAnyRole } from "../middlewares/auth.middleware.js";
+import { inviteLimiter, requestEmailLimiter } from "../middlewares/rate-limit.js";
 import { validate } from "../middlewares/validate.js";
 import { createInviteSchema, updateUserSchema } from "../schemas/user.schema.js";
 
@@ -12,7 +13,13 @@ router.use(requireAnyRole(["ADMIN"]));
 router.get("/", usersController.getUsers);
 
 router.get("/invites", usersController.getInvites);
-router.post("/invites", validate(createInviteSchema), usersController.createInvite);
+router.post(
+  "/invites",
+  inviteLimiter,
+  validate(createInviteSchema),
+  requestEmailLimiter,
+  usersController.createInvite
+);
 router.delete("/invites/:id", usersController.cancelInvite);
 
 router.patch("/:id", validate(updateUserSchema), usersController.updateUser);

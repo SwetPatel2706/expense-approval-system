@@ -46,7 +46,8 @@ function ExpenseDetail({ id }: { id: string }) {
     const closeDialog = () => setDialog(null);
 
     const submitDecision = async (action: 'APPROVE' | 'REJECT', comment: string) => {
-        const outcome = await approval.act(action, comment);
+        const stepId = expense.approvalSteps.find((step) => step.isActive)?.id ?? '';
+        const outcome = await approval.act(stepId, action, comment);
         if (outcome === 'error') return; // The dialog shows the error and allows a retry
 
         await reload();

@@ -271,7 +271,7 @@ Lists marked "paged" take `limit` (1 to 100, default 20) and `cursor`, and retur
 | `POST /expenses/:id/submit` | Owner | Starts the approval flow |
 | `POST /expenses/:id/withdraw` | Owner | Takes it out of review, back to a draft |
 | `GET /approvals/pending` | Manager, Admin | Expenses waiting for your decision. Paged, optional search `q` |
-| `POST /approvals/:expenseId/act` | Manager, Admin | Takes `action` (`APPROVE` or `REJECT`) and `comment` |
+| `POST /approvals/:expenseId/act` | Manager, Admin | Takes `stepId` (the active step you reviewed), `action` (`APPROVE` or `REJECT`) and `comment` |
 | `PATCH /company` | Admin | Renames the company |
 | `GET /company/audit-log` | Admin | Who did what, newest first. Paged |
 | `GET /users` | Admin | Lists the company's users |
@@ -291,6 +291,12 @@ Lists marked "paged" take `limit` (1 to 100, default 20) and `cursor`, and retur
 Set `DATABASE_URL`, `JWT_SECRET` and `NODE_ENV=production` in the server project’s environment variables, plus `SMTP_URL`, `EMAIL_FROM` and `APP_URL` for email. Set `VITE_API_URL` in the client project if the API is on a different domain.
 
 Run `npm run migrate:deploy` against the production database **before** deploying a server version that adds migrations.
+
+The migrations dated `20261225` are an exception: the previous server version writes incomplete data on the new schema. Back up the database, stop the old server, migrate, then start the new server and client together. Check first that no old amount is out of range or would be rounded:
+
+```sql
+SELECT id, amount, currency FROM "Expense" WHERE amount >= 1e15 OR amount <> round(amount, 3);
+```
 
 ---
 

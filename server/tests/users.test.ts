@@ -63,7 +63,8 @@ test("admins can change roles and deactivate colleagues, but not themselves", as
   assert.equal((await update(employee.id, { active: false })).body.active, false);
   assert.equal((await api("GET", "/expenses", { as: employee })).status, 401);
   assert.equal((await update(employee.id, { active: true })).body.active, true);
-  assert.equal((await api("GET", "/expenses", { as: employee })).status, 200);
+  const login = await api("POST", "/auth/login", { body: { email: employee.email, password: PASSWORD } });
+  assert.equal(login.status, 200);
 
   assert.equal((await update(admin.id, { active: false })).status, 403);
   assert.equal((await update(employee.id, {})).status, 400);

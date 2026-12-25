@@ -3,6 +3,8 @@ import { toQuery } from './http';
 import type { Expense, Page } from '../types';
 
 export interface ActOnApprovalPayload {
+    /** The step on screen. The server refuses the decision if the expense has changed since. */
+    stepId: string;
     action: 'APPROVE' | 'REJECT';
     comment?: string;
 }

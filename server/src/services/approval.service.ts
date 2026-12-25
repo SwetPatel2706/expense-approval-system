@@ -4,6 +4,7 @@ import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
 import type { AuthContext } from "../auth.types.js";
+import type { ActOnApprovalBody } from "../schemas/approval.schema.js";
 import { lockActiveAdmins, planApprovalSteps } from "./approval-staffing.service.js";
 import { recordAudit } from "./audit.service.js";
 import { changeOwnExpense } from "./expense.service.js";
@@ -104,8 +105,7 @@ export async function withdrawExpense(expenseId: string, auth: AuthContext): Pro
 /** Processes an approval action (APPROVE/REJECT) on the active step. */
 export async function actOnExpenseApproval(
   expenseId: string,
-  action: "APPROVE" | "REJECT",
-  comment: string | undefined,
+  { stepId, action, comment }: ActOnApprovalBody,
   auth: AuthContext
 ): Promise<Expense> {
   return prisma.$transaction(async (tx) => {
@@ -130,7 +130,16 @@ export async function actOnExpenseApproval(
     const blocker = getActionBlocker(expense, auth);
     if (blocker) throw blocker;
 
+    // The owner may have withdrawn, changed and resubmitted the expense while
+    // the approver was still looking at the previous version.
     const activeStep = getActiveStep(expense)!;
+    if (activeStep.id !== stepId) {
+      throw new AppError(
+        "This expense has changed since you opened it",
+        HTTP_STATUS.CONFLICT,
+        ERROR_CODE.RESOURCE_CONFLICT
+      );
+    }
     await tx.approvalStep.update({
       where: { id: activeStep.id },
       data: { status: action === "APPROVE" ? "APPROVED" : "REJECTED", updatedBy: auth.userId },

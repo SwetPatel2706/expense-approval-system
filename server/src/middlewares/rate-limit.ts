@@ -68,6 +68,12 @@ export const requestEmailLimiter = createLimiter("request-email", {
   keyGenerator: (req) => req.body.email,
 });
 
+/** Invitations from one admin. Must run after authentication. */
+export const inviteLimiter = createLimiter("invite", {
+  limit: 50,
+  keyGenerator: (req) => req.auth.userId,
+});
+
 /** Wrong current passwords when changing a password. Must run after authentication. */
 export const changePasswordLimiter = createLimiter("change-password", {
   limit: 5,

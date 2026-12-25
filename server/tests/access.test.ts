@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import jwt from "jsonwebtoken";
 
-import { act, api, createCompany, createDraft, newCompanyId, createSubmitted, createUser, pendingIds, prisma, PASSWORD, uniqueEmail } from "./helpers.js";
+import { act, api, createCompany, createDraft, getActiveStepId, newCompanyId, createSubmitted, createUser, pendingIds, prisma, PASSWORD, uniqueEmail } from "./helpers.js";
 
 const setUser = (id: string, as: { token: string }, body: unknown) =>
   api("PATCH", `/users/${id}`, { as, body });
@@ -136,6 +136,37 @@ test("a withdrawn expense can be corrected, and then needs every approval again"
   const steps = (await api("GET", path, { as: employee })).body.approvalSteps;
   assert.deepEqual(steps.map((s: { round: number }) => s.round), [1, 1, 2, 2]);
   assert.equal(steps[0].actions[0].comment, "Fine", "earlier decisions stay on record");
+});
+
+test("an approver can't approve a version they have not seen", async () => {
+  const { employee, manager } = await createCompany();
+  const { id } = await createSubmitted(employee, { amount: 100 });
+  const seen = await getActiveStepId(id);
+
+  await api("POST", `/expenses/${id}/withdraw`, { as: employee });
+  await api("PATCH", `/expenses/${id}`, { as: employee, body: { amount: 10_000 } });
+  await api("POST", `/expenses/${id}/submit`, { as: employee });
+
+  assert.equal((await act(id, manager, "APPROVE", undefined, seen)).status, 409);
+  assert.deepEqual(await pendingIds(manager), [id]);
+  assert.equal((await act(id, manager, "APPROVE")).status, 200);
+});
+
+test("deactivating and reactivating an account ends its sessions", async () => {
+  const { employee, admin } = await createCompany();
+  await setUser(employee.id, admin, { active: false });
+  await setUser(employee.id, admin, { active: true });
+  assert.equal((await api("GET", "/auth/me", { as: employee })).status, 401);
+});
+
+test("an admin can't flood an address with invitations", async () => {
+  const { admin } = await createCompany();
+  const email = uniqueEmail();
+  const statuses: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    statuses.push((await api("POST", "/users/invites", { as: admin, body: { email, role: "EMPLOYEE" } })).status);
+  }
+  assert.deepEqual(statuses, [201, 201, 201, 201, 201, 429]);
 });
 
 test("approving and withdrawing at the same moment never leaves a mixed state", async () => {

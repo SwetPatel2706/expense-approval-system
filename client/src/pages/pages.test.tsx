@@ -33,7 +33,15 @@ describe('expense details', () => {
     });
 
     it('needs a reason to reject, then shows the outcome', async () => {
-        let expense = makeExpense({ permissions: { canEdit: false, canWithdraw: false, canDecide: true } });
+        let expense = makeExpense({
+            permissions: { canEdit: false, canWithdraw: false, canDecide: true },
+            approvalSteps: [
+                {
+                    id: 's1', expenseId: 'e1', round: 1, stepOrder: 1, approverRole: 'MANAGER',
+                    status: 'PENDING', deletedAt: null, actions: [],
+                },
+            ],
+        });
         const sent: unknown[] = [];
         mockApi({
             'GET /expenses/e1': () => ({ body: expense }),
@@ -51,7 +59,7 @@ describe('expense details', () => {
         await userEvent.click(confirm);
 
         await waitFor(() => expect(button('Reject')).toBeNull());
-        expect(sent).toEqual([{ action: 'REJECT', comment: 'No receipt' }]);
+        expect(sent).toEqual([{ stepId: 's1', action: 'REJECT', comment: 'No receipt' }]);
     });
 
     it('says so when the page could not be refreshed', async () => {
@@ -94,6 +102,27 @@ describe('lists', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Approved' }));
         await screen.findByText('No approved expenses');
         expect(calls).toEqual(['GET /expenses', 'GET /expenses?cursor=next', 'GET /expenses?state=APPROVED']);
+    });
+
+    it('show the right filter when an earlier action finishes late', async () => {
+        signInAs('EMPLOYEE');
+        let finishSubmit = () => {};
+        const draft = makeExpense({ approvalState: 'DRAFT', userId: 'me', submittedAt: null });
+        mockApi({
+            'GET /expenses': ({ query }) => ({
+                body: { items: query.get('state') ? [] : [draft], nextCursor: null },
+            }),
+            'POST /expenses/e1/submit': async () => {
+                await new Promise<void>((resolve) => (finishSubmit = resolve));
+                return { body: draft };
+            },
+        });
+        renderPage(<ExpensesPage />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Submit for approval' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Approved' }));
+        finishSubmit();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(await screen.findByText('No approved expenses')).toBeTruthy();
     });
 
     it('search pending approvals on the server, once typing stops', async () => {

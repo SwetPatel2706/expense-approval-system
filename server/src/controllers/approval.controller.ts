@@ -38,12 +38,9 @@ export const getApprovalHistory = asyncHandler(
 export const actOnApproval = asyncHandler(
     async (req: Request, res: Response) => {
         const { expenseId } = req.params;
-        const { action, comment } = req.body as ActOnApprovalBody;
-
         const updatedExpense = await approvalService.actOnExpenseApproval(
             expenseId as string,
-            action,
-            comment,
+            req.body as ActOnApprovalBody,
             req.auth
         );
 

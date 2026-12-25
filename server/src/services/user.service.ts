@@ -84,6 +84,8 @@ export async function updateUser(id: string, data: UpdateUserBody, auth: AuthCon
         ...(data.active !== undefined && {
           deletedAt: data.active ? null : new Date(),
           deletedBy: data.active ? null : auth.userId,
+          // Reactivating the account must not bring old sessions back
+          ...(!data.active && { sessionVersion: { increment: 1 } }),
         }),
         updatedBy: auth.userId,
       },

@@ -87,6 +87,26 @@ test("a forgotten password can be reset once, which ends every session", async (
   assert.equal(await prisma.auditLog.count({ where: { companyId, action: "user.password_reset" } }), 1);
 });
 
+test("a reset wins over a password change with the old password", async () => {
+  for (let i = 0; i < 5; i++) {
+    const { employee } = await createCompany();
+    await api("POST", "/auth/forgot-password", { body: { email: employee.email } });
+    const { token } = await mail.receive(employee.email);
+    const [resetResult, change] = await Promise.all([
+      reset(token, "owner-password"),
+      api("POST", "/auth/change-password", {
+        as: employee,
+        body: { currentPassword: PASSWORD, newPassword: "attacker-password" },
+      }),
+    ]);
+    // Either order is fine, but never both, and never a server error
+    assert.deepEqual([resetResult.status, change.status].filter((s) => s < 300).length, 1);
+    assert.ok(resetResult.status < 500 && change.status < 500);
+    const winner = resetResult.status === 204 ? "owner-password" : "attacker-password";
+    assert.equal((await logIn(employee.email, winner)).status, 200);
+  }
+});
+
 test("asking for a reset looks the same for unknown and deactivated accounts", async () => {
   const { employee, manager } = await createCompany();
   const forgot = (email: string) => api("POST", "/auth/forgot-password", { body: { email } });

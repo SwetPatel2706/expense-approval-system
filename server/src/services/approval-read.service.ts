@@ -11,6 +11,7 @@ export function awaitingDecisionBy(auth: AuthContext): Prisma.ExpenseWhereInput 
   return {
     companyId: auth.companyId,
     deletedAt: null,
+    approvalState: "IN_REVIEW",
     currentApproverRole: auth.role,
     userId: { not: auth.userId },
     approvalSteps: {

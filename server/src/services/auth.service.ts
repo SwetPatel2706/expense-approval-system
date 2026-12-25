@@ -4,7 +4,6 @@ import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 import prisma from "../db.js";
-import { logger } from "../logger.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
 import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
@@ -14,6 +13,7 @@ import type {
   RegisterBody,
 } from "../schemas/auth.schema.js";
 import { recordAudit } from "./audit.service.js";
+import { runInBackground } from "./background.js";
 import { isEmailEnabled, sendEmail } from "./email.service.js";
 import { hashPassword } from "./password.service.js";
 import { createSecretToken, hashSecretToken, invalidLinkError } from "./secret-token.js";
@@ -51,9 +51,7 @@ export async function register(data: RegisterBody): Promise<Session | null> {
   if (isEmailEnabled) {
     // Not awaited, so that the response is the same, and equally fast, whether
     // or not the address already has an account.
-    startRegistration(data).catch((err: unknown) =>
-      logger.error({ err }, "Could not send a registration email")
-    );
+    runInBackground(startRegistration(data), "Could not send a registration email");
     return null;
   }
 

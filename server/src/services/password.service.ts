@@ -3,13 +3,13 @@
 import bcrypt from "bcryptjs";
 
 import prisma from "../db.js";
-import { logger } from "../logger.js";
 import type { AuthContext } from "../auth.types.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
 import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
 import type { ChangePasswordBody, ResetPasswordBody } from "../schemas/auth.schema.js";
 import { recordAudit } from "./audit.service.js";
+import { runInBackground } from "./background.js";
 import { isEmailEnabled, sendEmail } from "./email.service.js";
 import { createSecretToken, hashSecretToken, invalidLinkError } from "./secret-token.js";
 import { createSession, sessionUserSelect, type Session } from "./session.service.js";
@@ -36,9 +36,7 @@ export function requestPasswordReset(email: string): void {
       ERROR_CODE.EMAIL_NOT_CONFIGURED
     );
   }
-  sendResetLink(email).catch((err: unknown) =>
-    logger.error({ err }, "Could not send a password reset email")
-  );
+  runInBackground(sendResetLink(email), "Could not send a password reset email");
 }
 
 async function sendResetLink(email: string): Promise<void> {
@@ -76,16 +74,18 @@ export async function resetPassword({ token, password }: ResetPasswordBody): Pro
       where: { tokenHash, expiresAt: { gt: new Date() }, user: { deletedAt: null } },
       include: { user: { select: { companyId: true } } },
     });
-    // Of two requests with the same link, only one finds a row to delete
-    const { count } = await tx.passwordReset.deleteMany({ where: { tokenHash } });
-    if (!reset || count === 0) throw invalidLinkError("reset link");
+    if (!reset) throw invalidLinkError("reset link");
 
+    // Updating the user first locks them, so that two resets, or a reset and a
+    // password change, happen one after the other.
     const { userId } = reset;
-    await tx.passwordReset.deleteMany({ where: { userId } });
     await tx.user.update({
       where: { id: userId },
       data: { passwordHash, sessionVersion: { increment: 1 }, updatedBy: userId },
     });
+    const { count } = await tx.passwordReset.deleteMany({ where: { tokenHash } });
+    if (count === 0) throw invalidLinkError("reset link");
+    await tx.passwordReset.deleteMany({ where: { userId } });
     await recordAudit(
       tx,
       { userId, companyId: reset.user.companyId },
@@ -99,9 +99,9 @@ export async function changePassword(
   { currentPassword, newPassword }: ChangePasswordBody,
   auth: AuthContext
 ): Promise<Session> {
-  const { passwordHash: currentHash } = await prisma.user.findUniqueOrThrow({
+  const { passwordHash: currentHash, sessionVersion } = await prisma.user.findUniqueOrThrow({
     where: { id: auth.userId },
-    select: { passwordHash: true },
+    select: { passwordHash: true, sessionVersion: true },
   });
   if (!(await bcrypt.compare(currentPassword, currentHash))) {
     throw new AppError(
@@ -113,9 +113,21 @@ export async function changePassword(
 
   const passwordHash = await hashPassword(newPassword);
   return prisma.$transaction(async (tx) => {
-    const user = await tx.user.update({
-      where: { id: auth.userId },
+    // Not if the password was reset since the check above, because the reset
+    // was meant to lock out whoever knows the old password.
+    const { count } = await tx.user.updateMany({
+      where: { id: auth.userId, sessionVersion },
       data: { passwordHash, sessionVersion: { increment: 1 }, updatedBy: auth.userId },
+    });
+    if (count === 0) {
+      throw new AppError(
+        "Your session has ended. Please sign in again.",
+        HTTP_STATUS.UNAUTHORIZED,
+        ERROR_CODE.AUTH_INVALID_TOKEN
+      );
+    }
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: auth.userId },
       select: sessionUserSelect,
     });
     await tx.passwordReset.deleteMany({ where: { userId: auth.userId } });

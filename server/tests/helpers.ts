@@ -99,8 +99,27 @@ export async function createSubmitted(as: TestUser, body: Record<string, unknown
   return expense;
 }
 
-export const act = (id: string, as: TestUser, action: "APPROVE" | "REJECT", comment?: string) =>
-  api("POST", `/approvals/${id}/act`, { as, body: { action, comment } });
+/** Id of the step an expense is waiting on, or a made-up one if there is none. */
+export async function getActiveStepId(expenseId: string): Promise<string> {
+  const expense = await prisma.expense.findUnique({
+    where: { id: expenseId },
+    include: { approvalSteps: { where: { deletedAt: null } } },
+  });
+  const step = expense?.approvalSteps.find((s) => s.stepOrder === expense.activeStepOrder);
+  return step?.id ?? "none";
+}
+
+/** Decides on an expense as it is now, or as it was at `stepId`. */
+export async function act(
+  id: string,
+  as: TestUser,
+  action: "APPROVE" | "REJECT",
+  comment?: string,
+  stepId?: string
+) {
+  const body = { action, comment, stepId: stepId ?? (await getActiveStepId(id)) };
+  return api("POST", `/approvals/${id}/act`, { as, body });
+}
 
 export const pendingIds = async (as: TestUser) =>
   ((await api("GET", "/approvals/pending", { as })).body.items as { id: string }[]).map((e) => e.id);
