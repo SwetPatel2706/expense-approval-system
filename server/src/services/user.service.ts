@@ -1,0 +1,146 @@
+// server/src/services/user.service.ts
+
+import type { Prisma } from "@prisma/client";
+
+import prisma from "../db.js";
+import type { AuthContext } from "../auth.types.js";
+import { HTTP_STATUS } from "../constants/http-status.js";
+import { AppError } from "../errors/app-error.js";
+import { ERROR_CODE } from "../errors/error-codes.js";
+import type { CreateInviteBody, UpdateUserBody } from "../schemas/user.schema.js";
+import { createInviteToken, hashInviteToken } from "./invite-token.js";
+
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const directoryUserSelect = {
+  id: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  role: true,
+  createdAt: true,
+  deletedAt: true,
+} satisfies Prisma.UserSelect;
+
+// tokenHash is never returned to clients.
+const inviteSelect = {
+  id: true,
+  email: true,
+  role: true,
+  expiresAt: true,
+  createdAt: true,
+} satisfies Prisma.UserInviteSelect;
+
+/** Everyone in the admin's company, including deactivated accounts. */
+export async function listUsers(auth: AuthContext) {
+  const users = await prisma.user.findMany({
+    where: { companyId: auth.companyId },
+    select: directoryUserSelect,
+    orderBy: { createdAt: "asc" },
+  });
+
+  return users.map(toDirectoryUser);
+}
+
+/** Changes a colleague's role and/or activates or deactivates their account. */
+export async function updateUser(id: string, data: UpdateUserBody, auth: AuthContext) {
+  // Also guarantees the company always keeps at least one admin.
+  if (id === auth.userId) {
+    throw new AppError(
+      "You cannot change your own role or status",
+      HTTP_STATUS.FORBIDDEN,
+      ERROR_CODE.AUTH_FORBIDDEN
+    );
+  }
+
+  const result = await prisma.user.updateMany({
+    where: { id, companyId: auth.companyId },
+    data: {
+      ...(data.role && { role: data.role }),
+      ...(data.active !== undefined && {
+        deletedAt: data.active ? null : new Date(),
+        deletedBy: data.active ? null : auth.userId,
+      }),
+      updatedBy: auth.userId,
+    },
+  });
+
+  if (result.count === 0) {
+    throw new AppError("User not found", HTTP_STATUS.NOT_FOUND, ERROR_CODE.RESOURCE_NOT_FOUND);
+  }
+
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id },
+    select: directoryUserSelect,
+  });
+  return toDirectoryUser(user);
+}
+
+/** Invites that have not been accepted yet, including expired ones. */
+export async function listInvites(auth: AuthContext) {
+  return prisma.userInvite.findMany({
+    where: { companyId: auth.companyId, acceptedAt: null },
+    select: inviteSelect,
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+/**
+ * Invites someone to the admin's company. Inviting the same address again
+ * replaces the earlier invite, which invalidates its link.
+ *
+ * The raw token is returned once so the admin can share the link: the app has
+ * no email delivery.
+ */
+export async function createInvite(data: CreateInviteBody, auth: AuthContext) {
+  const existingUser = await prisma.user.findUnique({
+    where: { email: data.email },
+    select: { id: true },
+  });
+
+  if (existingUser) {
+    throw new AppError(
+      "An account with this email already exists",
+      HTTP_STATUS.CONFLICT,
+      ERROR_CODE.RESOURCE_CONFLICT
+    );
+  }
+
+  const token = createInviteToken();
+  const details = {
+    role: data.role,
+    tokenHash: hashInviteToken(token),
+    expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+    invitedById: auth.userId,
+  };
+
+  const invite = await prisma.userInvite.upsert({
+    where: { companyId_email: { companyId: auth.companyId, email: data.email } },
+    create: { ...details, email: data.email, companyId: auth.companyId },
+    update: { ...details, acceptedAt: null },
+    select: inviteSelect,
+  });
+
+  return { invite, token };
+}
+
+export async function cancelInvite(id: string, auth: AuthContext): Promise<void> {
+  const result = await prisma.userInvite.deleteMany({
+    where: { id, companyId: auth.companyId, acceptedAt: null },
+  });
+
+  if (result.count === 0) {
+    throw new AppError(
+      "Invitation not found",
+      HTTP_STATUS.NOT_FOUND,
+      ERROR_CODE.RESOURCE_NOT_FOUND
+    );
+  }
+}
+
+function toDirectoryUser({
+  deletedAt,
+  ...user
+}: Prisma.UserGetPayload<{ select: typeof directoryUserSelect }>) {
+  return { ...user, active: deletedAt === null };
+}

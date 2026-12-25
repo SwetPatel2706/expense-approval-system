@@ -58,7 +58,7 @@ body {
 
 /* ── Layout Utilities (used by Layout.tsx) ── */
 .flex          { display: flex; }
-.flex-1        { flex: 1 1 0%; }
+.flex-1        { flex: 1 1 0%; min-width: 0; }
 .min-h-screen  { min-height: 100vh; }
 .bg-slate-50   { background-color: var(--color-slate-50); }
 
@@ -79,3 +79,48 @@ button:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+
+/* ── Page heading ── */
+.page-heading { margin-bottom: 2rem; }
+.page-heading h2 {
+  margin: 0;
+  font-size: 1.875rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+.page-heading p {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--color-slate-500);
+}
+
+/* ── Buttons ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.625rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  font: 700 0.875rem/1.25 var(--font-family);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn--primary { background-color: var(--color-primary); color: var(--color-white); }
+.btn--primary:hover:not(:disabled) { background-color: #174ecc; }
+.btn--secondary {
+  background-color: var(--color-white);
+  border-color: var(--color-slate-200);
+  color: var(--color-slate-700);
+}
+.btn--secondary:hover:not(:disabled) { background-color: var(--color-slate-50); }
+.btn--success { background-color: #047857; color: var(--color-white); }
+.btn--danger { background-color: #dc2626; color: var(--color-white); }
+.btn--success:hover:not(:disabled), .btn--danger:hover:not(:disabled) { opacity: 0.9; }
+
+.link-action { font-size: 0.875rem; font-weight: 700; color: var(--color-primary); text-decoration: none; }
+.link-action:hover { text-decoration: underline; }

@@ -14,22 +14,21 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/auth': {
+      // The prefix keeps API calls apart from page URLs such as /expenses
+      '/api': {
         target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5001',
-        changeOrigin: true
-      },
-      '/expenses': {
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5001',
-        changeOrigin: true
-      },
-      '/approvals': {
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:5001',
-        changeOrigin: true
+        changeOrigin: true,
+        rewrite: (url) => url.replace(/^\/api/, '')
       }
     }
   },
   test: {
     projects: [{
+      test: {
+        name: 'unit',
+        include: ['src/**/*.test.ts']
+      }
+    }, {
       extends: true,
       plugins: [
       // The plugin will run tests for the stories defined in your Storybook config

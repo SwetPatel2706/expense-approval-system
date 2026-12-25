@@ -1,188 +1,87 @@
+import type { Prisma } from "@prisma/client";
+
 import prisma from "../db.js";
 import type { AuthContext } from "../auth.types.js";
-import type { Expense, Prisma } from "@prisma/client";
-// unused imports removed
+import { HTTP_STATUS } from "../constants/http-status.js";
+import { AppError } from "../errors/app-error.js";
+import { ERROR_CODE } from "../errors/error-codes.js";
 
+const personSelect = {
+  id: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  role: true,
+} satisfies Prisma.UserSelect;
 
-type ExpenseAuditTrail = Prisma.ExpenseGetPayload<{
-  include: {
-    user: {
-      select: {
-        id: true;
-        email: true;
-        role: true;
-      };
-    };
-    approvalSteps: {
-      include: {
-        actions: {
-          include: {
-            actor: {
-              select: {
-                id: true;
-                email: true;
-                role: true;
-              };
-            };
-          };
-        };
-      };
-    };
-  };
-}>;
+export const expenseSummaryInclude = {
+  user: { select: personSelect },
+} satisfies Prisma.ExpenseInclude;
 
+const expenseDetailInclude = {
+  user: { select: personSelect },
+  approvalSteps: {
+    orderBy: { stepOrder: "asc" },
+    include: {
+      actions: {
+        orderBy: { createdAt: "asc" },
+        include: { actor: { select: personSelect } },
+      },
+    },
+  },
+} satisfies Prisma.ExpenseInclude;
+
+export type ExpenseSummary = Prisma.ExpenseGetPayload<{ include: typeof expenseSummaryInclude }>;
+export type ExpenseDetail = Prisma.ExpenseGetPayload<{ include: typeof expenseDetailInclude }>;
 
 /**
- * Get all expenses visible to the authenticated user.
- * 
- * Visibility rules:
- * - EMPLOYEE: own expenses only
- * - MANAGER: own expenses only
- * - ADMIN: all expenses in the company
+ * Which expenses a user may open. This is the single source of truth for
+ * read access.
+ *
+ * - Everyone: their own expenses, including drafts
+ * - MANAGER: also expenses that have a manager approval step
+ * - ADMIN: also every submitted expense in the company
+ *
+ * Drafts are only ever visible to their creator.
  */
-export async function listExpenses(auth: AuthContext): Promise<Expense[]> {
-  const isScopedToOwnRecords = auth.role === "EMPLOYEE" || auth.role === "MANAGER";
+function visibleExpenses(auth: AuthContext): Prisma.ExpenseWhereInput {
+  const visibleBecause: Prisma.ExpenseWhereInput[] = [{ userId: auth.userId }];
 
-  const whereClause: Prisma.ExpenseWhereInput = {
-    companyId: auth.companyId,
-    ...(isScopedToOwnRecords ? { userId: auth.userId } : {}),
-  };
+  if (auth.role === "MANAGER") {
+    visibleBecause.push({ approvalSteps: { some: { approverRole: "MANAGER" } } });
+  }
+  if (auth.role === "ADMIN") {
+    visibleBecause.push({ approvalState: { not: "DRAFT" } });
+  }
 
-  // TODO: [PERF] Consider adding index on Expense(companyId, createdAt) for orderBy performance
+  return { companyId: auth.companyId, deletedAt: null, OR: visibleBecause };
+}
+
+/**
+ * Expenses for the list page: the whole company for admins, own expenses for
+ * everyone else. Managers find the ones to review under pending approvals.
+ */
+export async function listExpenses(auth: AuthContext): Promise<ExpenseSummary[]> {
   return prisma.expense.findMany({
-    where: whereClause,
+    where: {
+      ...visibleExpenses(auth),
+      ...(auth.role !== "ADMIN" && { userId: auth.userId }),
+    },
+    include: expenseSummaryInclude,
     orderBy: { createdAt: "desc" },
   });
 }
 
-export async function getExpenseById(
-  id: string,
-  auth: AuthContext
-): Promise<Expense | null> {
-  if (auth.role === "ADMIN") {
-    return prisma.expense.findFirst({
-      where: {
-        id,
-        companyId: auth.companyId,
-      },
-    });
-  }
-
-  if (auth.role === "EMPLOYEE") {
-    return prisma.expense.findFirst({
-      where: {
-        id,
-        companyId: auth.companyId,
-        userId: auth.userId,
-      },
-    });
-  }
-
-  if (auth.role !== "MANAGER") {
-    return null;
-  }
-
+/** One expense with its full approval history. Throws 404 if it is not visible. */
+export async function getExpenseDetail(id: string, auth: AuthContext): Promise<ExpenseDetail> {
   const expense = await prisma.expense.findFirst({
-    where: {
-      id,
-      companyId: auth.companyId,
-    },
-    include: {
-      approvalSteps: {
-        where: {
-          approverRole: auth.role,
-        },
-        select: {
-          stepOrder: true,
-          status: true,
-        },
-      },
-    },
+    where: { id, ...visibleExpenses(auth) },
+    include: expenseDetailInclude,
   });
 
   if (!expense) {
-    return null;
+    throw new AppError("Expense not found", HTTP_STATUS.NOT_FOUND, ERROR_CODE.RESOURCE_NOT_FOUND);
   }
 
-  const isOwner = expense.userId === auth.userId;
-  // Manager can see if they own it OR have any approval step (pending or already acted on)
-  const hasApprovalStep = expense.approvalSteps.length > 0;
-
-  if (!isOwner && !hasApprovalStep) {
-    return null;
-  }
-
-  const { approvalSteps: _approvalSteps, ...expenseData } = expense;
-
-  return expenseData;
-}
-
-export async function getExpenseAuditTrail(
-  id: string,
-  auth: AuthContext
-): Promise<ExpenseAuditTrail | null> {
-  // Fetch with full audit trail data in a single query
-  const expense = await prisma.expense.findFirst({
-    where: {
-      id,
-      companyId: auth.companyId,
-    },
-    include: {
-      user: {
-        select: {
-          id: true,
-          email: true,
-          role: true,
-        },
-      },
-      approvalSteps: {
-        orderBy: {
-          stepOrder: "asc",
-        },
-        include: {
-          actions: {
-            orderBy: {
-              createdAt: "asc",
-            },
-            include: {
-              actor: {
-                select: {
-                  id: true,
-                  email: true,
-                  role: true,
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-
-  if (!expense) {
-    return null;
-  }
-
-  // Apply visibility checks
-  if (auth.role === "ADMIN") {
-    return expense;
-  }
-
-  // Owner (EMPLOYEE or MANAGER) can see their own expenses
-  const isOwner = expense.userId === auth.userId;
-  if (isOwner) {
-    return expense;
-  }
-
-  // MANAGER can see if they have an approval step
-  if (auth.role === "MANAGER") {
-    const hasApprovalStep = expense.approvalSteps.some(
-      (step) => step.approverRole === auth.role
-    );
-    if (hasApprovalStep) {
-      return expense;
-    }
-  }
-
-  return null;
+  return expense;
 }

@@ -1,131 +1,105 @@
-import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useCallback, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, XCircle, CircleDot, Circle } from 'lucide-react';
-import { approvalApi } from '../api/approval.api';
-import { expenseApi } from '../api/expense.api';
-import { toExpenseViewModel } from '../adapters/expense.adapter';
-import type { ExpenseViewModel, ApprovalActionViewModel } from '../adapters/expense.adapter';
-import type { ApiError } from '../types';
-import { usePendingApprovals } from '../hooks/usePendingApprovals';
-import { useApprovalAction } from '../hooks/useApprovalAction';
-import { useToastStore } from '../store/useToastStore';
-import { Loader } from '../components/Loader';
-import { StatusBadge } from '../components/StatusBadge';
-import { Modal } from '../components/Modal';
 import clsx from 'clsx';
+import { expenseApi } from '../api/expense.api';
+import { getErrorMessage } from '../api/http';
+import { toExpenseViewModel } from '../adapters/expense.adapter';
+import type { ApprovalActionViewModel, ApprovalStepViewModel } from '../adapters/expense.adapter';
+import { ROLE_LABELS } from '../adapters/person';
+import { ErrorState } from '../components/ErrorState';
+import { Loader } from '../components/Loader';
+import { Modal } from '../components/Modal';
+import { StatusBadge } from '../components/StatusBadge';
+import { useApprovalAction } from '../hooks/useApprovalAction';
+import { useAsyncData } from '../hooks/useAsyncData';
+import { usePendingApprovals } from '../hooks/usePendingApprovals';
+import { useAuthStore } from '../store/useAuthStore';
+import { useToastStore } from '../store/useToastStore';
 import './ExpenseDetailPage.css';
 
+type Dialog = 'APPROVE' | 'REJECT' | 'DELETE';
+
 export default function ExpenseDetailPage() {
-    const { id } = useParams<{ id: string }>();
+    const { id = '' } = useParams<{ id: string }>();
+    // Keyed so that no state carries over from one expense to the next
+    return <ExpenseDetail key={id} id={id} />;
+}
+
+function ExpenseDetail({ id }: { id: string }) {
     const navigate = useNavigate();
-    const { addToast } = useToastStore();
+    const addToast = useToastStore((s) => s.addToast);
+    const userId = useAuthStore((s) => s.user?.id);
 
-    const [expense, setExpense] = useState<ExpenseViewModel | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    // Action Modal State
-    const [showModal, setShowModal] = useState(false);
-    const [actionType, setActionType] = useState<'APPROVE' | 'REJECT' | null>(null);
-    const [comment, setComment] = useState('');
+    const load = useCallback(async () => toExpenseViewModel(await expenseApi.getExpenseById(id)), [id]);
+    const { data: expense, error: loadError, reload } = useAsyncData(load);
 
     // ✅ Authoritative source: server determines eligibility — no role/step inference
-    const { actionableIds, loading: pendingLoading } = usePendingApprovals();
+    const pending = usePendingApprovals();
+    const approval = useApprovalAction(id);
 
-    // ✅ Null-safe hook: expense?.id ?? null prevents runtime errors on initial render.
-    //    Conflict/error state resets automatically when navigating to a different expense.
-    const { act, loading: processing, conflict } = useApprovalAction(expense?.id ?? null);
+    const [dialog, setDialog] = useState<Dialog | null>(null);
+    const [comment, setComment] = useState('');
+    const [savingDraft, setSavingDraft] = useState(false);
 
-    useEffect(() => {
-        if (id) loadData();
-    }, [id]);
+    if (!expense) return loadError ? <ErrorState message={loadError} onRetry={reload} /> : <Loader />;
 
-    const loadData = async () => {
-        setLoading(true);
-        try {
-            const dto = await approvalApi.getApprovalHistory(id!);
-            setExpense(toExpenseViewModel(dto));
-        } catch (err: unknown) {
-            const apiErr = err as ApiError;
+    const canAct = pending.actionableIds.has(id);
+    const canEditDraft = expense.isDraft && expense.ownerId === userId;
 
-            // If there is no approval history yet (e.g. draft or simple expense),
-            // fall back to the plain expense endpoint before treating it as "not found".
-            if (apiErr.status === 404) {
-                try {
-                    const dto = await expenseApi.getExpenseById(id!);
-                    setExpense(toExpenseViewModel(dto));
-                } catch (innerErr: unknown) {
-                    const inner = innerErr as ApiError;
-                    if (inner.status === 404) {
-                        addToast('Expense not found', 'error');
-                        navigate('/expenses');
-                    } else if (inner.status === 403) {
-                        addToast('Access denied', 'error');
-                        navigate('/expenses', { replace: true });
-                    } else {
-                        addToast('Failed to load expense', 'error');
-                    }
-                }
-            } else if (apiErr.status === 403) {
-                addToast('Access denied', 'error');
-                navigate('/expenses', { replace: true });
-            } else {
-                // Other errors from history endpoint: try plain expense as a best-effort fallback.
-                try {
-                    const dto = await expenseApi.getExpenseById(id!);
-                    setExpense(toExpenseViewModel(dto));
-                } catch {
-                    addToast('Failed to load expense', 'error');
-                }
-            }
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleActionClick = (type: 'APPROVE' | 'REJECT') => {
-        setActionType(type);
-        setShowModal(true);
+    const openDialog = (type: Dialog) => {
         setComment('');
+        approval.clearError();
+        setDialog(type);
     };
 
-    const submitAction = async () => {
-        if (!expense || !actionType) return;
+    const submitDecision = async (action: 'APPROVE' | 'REJECT') => {
+        const outcome = await approval.act(action, comment);
+        if (outcome === 'error') return; // The dialog shows the error and allows a retry
 
-        const updated = await act(actionType, comment);
+        // Reload both: the timeline changed and this expense is no longer actionable
+        await Promise.all([reload(), pending.reload()]);
+        setDialog(null);
 
-        if (updated) {
-            // ✅ Update local expense from hook result — no second network call
-            setExpense(updated);
-            addToast(
-                `Expense ${actionType === 'APPROVE' ? 'approved' : 'rejected'} successfully`,
-                'success',
-            );
-            setShowModal(false);
-        } else if (conflict) {
-            // 409: expense was already actioned concurrently
-            addToast(
-                'Action conflict: this expense was already actioned by another user.',
-                'error',
-            );
-            setShowModal(false);
+        if (outcome === 'success') {
+            addToast(`Expense ${action === 'APPROVE' ? 'approved' : 'rejected'}`, 'success');
+        } else {
+            addToast('Someone else already actioned this expense. Showing the latest state.', 'info');
         }
-        // Other errors: hook sets error state; toast shown from it is optional — the
-        // modal stays open so the user can retry or cancel.
     };
 
-    if (loading || pendingLoading) return <Loader />;
-    if (!expense) return <div>Expense not found</div>;
+    const submitDraft = async () => {
+        setSavingDraft(true);
+        try {
+            await expenseApi.submitExpense(id);
+            addToast('Expense submitted for approval', 'success');
+        } catch (err) {
+            addToast(getErrorMessage(err, 'Failed to submit expense'), 'error');
+        }
+        await reload();
+        setSavingDraft(false);
+    };
 
-    // ✅ canAct is derived solely from server-returned pending list + hook conflict state
-    // No role check. No approvalState check. No activeStep check.
-    const canAct = !conflict && actionableIds.has(expense.id);
+    const deleteDraft = async () => {
+        setSavingDraft(true);
+        try {
+            await expenseApi.deleteExpense(id);
+            addToast('Draft deleted', 'success');
+            navigate('/expenses', { replace: true });
+        } catch (err) {
+            addToast(getErrorMessage(err, 'Failed to delete draft'), 'error');
+            setDialog(null);
+            setSavingDraft(false);
+            await reload();
+        }
+    };
 
     return (
         <div className="expense-detail-page">
             <div className="detail-header">
-                <div>
-                    <h2 className="text-2xl font-bold text-slate-900">Expense Details</h2>
-                    <p className="text-slate-500">ID: {expense.id}</p>
+                <div className="page-heading">
+                    <h2>Expense Details</h2>
+                    <p>ID: {expense.id}</p>
                 </div>
                 <StatusBadge status={expense.approvalState} />
             </div>
@@ -133,10 +107,10 @@ export default function ExpenseDetailPage() {
             <div className="detail-grid">
                 {/* Main Details */}
                 <div className="detail-card">
-                    <h3 className="text-lg font-bold mb-4">Summary</h3>
+                    <h3 className="detail-title">Summary</h3>
                     <div className="detail-row">
                         <span className="detail-label">Amount</span>
-                        <span className="detail-value text-xl">{expense.amountFormatted}</span>
+                        <span className="detail-value">{expense.amountFormatted}</span>
                     </div>
                     <div className="detail-row">
                         <span className="detail-label">Category</span>
@@ -147,26 +121,38 @@ export default function ExpenseDetailPage() {
                         <span className="detail-value">{expense.submitterLabel}</span>
                     </div>
                     <div className="detail-row">
-                        <span className="detail-label">Submitted On</span>
+                        <span className="detail-label">Created On</span>
                         <span className="detail-value">{expense.createdAtLabel}</span>
                     </div>
 
-                    {/* Conflict inline warning */}
-                    {conflict && (
-                        <div className="conflict-warning">
-                            <span>⚠️</span>
-                            <span>
-                                This expense was already actioned. Refresh to see the latest state.
-                            </span>
+                    {canEditDraft && (
+                        <div className="action-bar">
+                            <button
+                                type="button"
+                                className="btn btn--primary"
+                                onClick={submitDraft}
+                                disabled={savingDraft}
+                            >
+                                Submit for approval
+                            </button>
+                            <Link className="btn btn--secondary" to={`/expenses/${id}/edit`}>Edit</Link>
+                            <button
+                                type="button"
+                                className="btn btn--secondary"
+                                onClick={() => openDialog('DELETE')}
+                                disabled={savingDraft}
+                            >
+                                Delete
+                            </button>
                         </div>
                     )}
 
                     {canAct && (
                         <div className="action-bar">
-                            <button className="btn-reject" onClick={() => handleActionClick('REJECT')}>
+                            <button type="button" className="btn btn--danger" onClick={() => openDialog('REJECT')}>
                                 Reject
                             </button>
-                            <button className="btn-approve" onClick={() => handleActionClick('APPROVE')}>
+                            <button type="button" className="btn btn--success" onClick={() => openDialog('APPROVE')}>
                                 Approve
                             </button>
                         </div>
@@ -176,73 +162,79 @@ export default function ExpenseDetailPage() {
                 {/* Timeline */}
                 <div>
                     <h3 className="timeline-title">Approval Timeline</h3>
-                    <div className="timeline-container relative">
+                    <div className="timeline-container">
                         <TimelineItem
-                            role="Owner"
+                            title={expense.submitterLabel}
                             date={expense.createdAtLabel}
-                            status="SUBMITTED"
-                            isFirst
-                            isCompleted={expense.approvalState !== 'DRAFT'}
+                            state={expense.isDraft ? 'current' : 'completed'}
+                            status={expense.isDraft ? 'Draft, not submitted yet' : 'Submitted'}
                         />
 
                         {expense.approvalSteps.map((step) => (
                             <TimelineItem
                                 key={step.id}
-                                role={step.approverRole}
-                                status={step.status}
-                                actions={step.actions}
-                                isCurrent={step.status === 'PENDING' && expense.approvalState === 'IN_REVIEW'}
-                                isCompleted={step.status === 'APPROVED'}
-                                isRejected={step.status === 'REJECTED'}
+                                title={`${ROLE_LABELS[step.approverRole]} approval`}
+                                {...describeStep(step, expense.approvalState === 'REJECTED')}
                             />
                         ))}
                     </div>
                 </div>
             </div>
 
-            {/* Action Modal */}
             <Modal
-                isOpen={showModal}
-                onClose={() => setShowModal(false)}
-                title={actionType === 'APPROVE' ? 'Approve Expense' : 'Reject Expense'}
+                isOpen={dialog === 'APPROVE' || dialog === 'REJECT'}
+                onClose={() => setDialog(null)}
+                title={dialog === 'APPROVE' ? 'Approve Expense' : 'Reject Expense'}
             >
-                <div>
-                    <p className="text-slate-600 mb-4">
-                        {actionType === 'APPROVE'
-                            ? 'Are you sure you want to approve this expense? It will move to the next stage.'
-                            : 'Please provide a reason for rejecting this expense.'}
-                    </p>
+                <p className="dialog-text">
+                    {dialog === 'APPROVE'
+                        ? `Approve ${expense.amountFormatted} for ${expense.submitterLabel}?`
+                        : 'Please provide a reason for rejecting this expense.'}
+                </p>
 
-                    <textarea
-                        className="w-full p-2 border border-slate-300 rounded mb-4"
-                        rows={3}
-                        placeholder={actionType === 'REJECT' ? 'Rejection reason (required)...' : 'Optional comment...'}
-                        value={comment}
-                        onChange={(e) => setComment(e.target.value)}
-                    />
+                <textarea
+                    className="form-input dialog-comment"
+                    rows={3}
+                    maxLength={1000}
+                    aria-label={dialog === 'REJECT' ? 'Rejection reason' : 'Comment'}
+                    placeholder={dialog === 'REJECT' ? 'Rejection reason (required)...' : 'Optional comment...'}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                />
 
-                    <div className="flex justify-end gap-2">
-                        <button
-                            className="px-4 py-2 text-slate-600 border border-slate-200 rounded hover:bg-slate-50"
-                            onClick={() => setShowModal(false)}
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            className={clsx(
-                                'px-4 py-2 text-white rounded font-bold',
-                                actionType === 'APPROVE'
-                                    ? 'bg-emerald-500 hover:bg-emerald-600'
-                                    : 'bg-red-500 hover:bg-red-600',
-                            )}
-                            onClick={submitAction}
-                            disabled={processing || (actionType === 'REJECT' && !comment.trim())}
-                        >
-                            {processing
-                                ? 'Processing...'
-                                : `Confirm ${actionType === 'APPROVE' ? 'Approval' : 'Rejection'}`}
-                        </button>
-                    </div>
+                {approval.error && <p className="error-msg" role="alert">{approval.error}</p>}
+
+                <div className="dialog-actions">
+                    <button type="button" className="btn btn--secondary" onClick={() => setDialog(null)}>
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        className={clsx('btn', dialog === 'APPROVE' ? 'btn--success' : 'btn--danger')}
+                        onClick={() => submitDecision(dialog === 'APPROVE' ? 'APPROVE' : 'REJECT')}
+                        disabled={approval.loading || (dialog === 'REJECT' && !comment.trim())}
+                    >
+                        {approval.loading
+                            ? 'Processing...'
+                            : `Confirm ${dialog === 'APPROVE' ? 'Approval' : 'Rejection'}`}
+                    </button>
+                </div>
+            </Modal>
+
+            <Modal isOpen={dialog === 'DELETE'} onClose={() => setDialog(null)} title="Delete Draft">
+                <p className="dialog-text">Delete this {expense.amountFormatted} draft? You can't undo this.</p>
+                <div className="dialog-actions">
+                    <button type="button" className="btn btn--secondary" onClick={() => setDialog(null)}>
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        className="btn btn--danger"
+                        onClick={deleteDraft}
+                        disabled={savingDraft}
+                    >
+                        Delete draft
+                    </button>
                 </div>
             </Modal>
         </div>
@@ -253,60 +245,54 @@ export default function ExpenseDetailPage() {
 // Timeline sub-component — display only, no business logic
 // ─────────────────────────────────────────────────────────────────
 
-interface TimelineItemProps {
-    role: string;
-    date?: string;
-    status: string;
-    actions?: ApprovalActionViewModel[];
-    isFirst?: boolean;
-    isCurrent?: boolean;
-    isCompleted?: boolean;
-    isRejected?: boolean;
+type TimelineState = 'completed' | 'rejected' | 'current' | 'upcoming';
+
+function describeStep(step: ApprovalStepViewModel, flowRejected: boolean) {
+    const latestAction = step.actions[step.actions.length - 1] as ApprovalActionViewModel | undefined;
+    const by = latestAction ? ` by ${latestAction.actorLabel}` : '';
+
+    if (step.status === 'APPROVED') {
+        return { state: 'completed' as const, status: `Approved${by}`, latestAction };
+    }
+    if (step.status === 'REJECTED') {
+        return { state: 'rejected' as const, status: `Rejected${by}`, latestAction };
+    }
+    if (step.isActive) {
+        return { state: 'current' as const, status: 'Pending review' };
+    }
+    return { state: 'upcoming' as const, status: flowRejected ? 'Not needed' : 'Waiting for earlier approval' };
 }
 
-function TimelineItem({ role, date, status, actions, isCurrent, isCompleted, isRejected }: TimelineItemProps) {
-    const latestAction = actions && actions.length > 0 ? actions[actions.length - 1] : null;
+const TIMELINE_ICONS = {
+    completed: CheckCircle2,
+    rejected: XCircle,
+    current: CircleDot,
+    upcoming: Circle,
+};
 
-    // ✅ Icons from lucide-react — scale-110 applied on icon ONLY (not container) to
-    //    prevent vertical alignment shift and timeline connector misalignment
-    const Icon = isRejected
-        ? XCircle
-        : isCompleted
-            ? CheckCircle2
-            : isCurrent
-                ? CircleDot
-                : Circle;
+interface TimelineItemProps {
+    title: string;
+    status: string;
+    state: TimelineState;
+    date?: string;
+    latestAction?: ApprovalActionViewModel;
+}
 
-    const iconClass = clsx(
-        'transition-colors duration-200',
-        isCompleted && 'text-emerald-500',
-        isRejected && 'text-red-500',
-        isCurrent && 'text-blue-500 scale-110',
-        !isCompleted && !isRejected && !isCurrent && 'text-slate-400',
-    );
+function TimelineItem({ title, status, state, date, latestAction }: TimelineItemProps) {
+    const Icon = TIMELINE_ICONS[state];
 
     return (
         <div className="timeline-item">
             <div className="timeline-line"></div>
-            <div
-                className={clsx(
-                    'timeline-icon',
-                    isCompleted && 'completed',
-                    isCurrent && 'current',
-                    isRejected && 'rejected',
-                )}
-            >
-                {/* scale-110 is on the icon element itself, not the container div */}
-                <Icon size={20} className={iconClass} />
+            <div className={clsx('timeline-icon', state)}>
+                <Icon size={20} />
             </div>
             <div className="timeline-content">
                 <div className="timeline-header">
-                    <span className="timeline-role">{role}</span>
-                    <span className="timeline-date">{latestAction ? latestAction.createdAtLabel : date}</span>
+                    <span className="timeline-role">{title}</span>
+                    <span className="timeline-date">{latestAction?.createdAtLabel ?? date}</span>
                 </div>
-                <div className="timeline-status">
-                    {isRejected ? 'Rejected' : isCompleted ? 'Approved' : isCurrent ? 'Pending Review' : status}
-                </div>
+                <div className="timeline-status">{status}</div>
                 {latestAction?.comment && (
                     <div className="timeline-comment">"{latestAction.comment}"</div>
                 )}

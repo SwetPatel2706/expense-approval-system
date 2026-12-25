@@ -3,15 +3,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import './LandingPage.css';
 
-interface LandingPageProps {}
-
 const capabilities = [
     { icon: FileCheck2, title: 'Automated workflows', text: 'Route every request through the right approval chain, automatically.' },
     { icon: BarChart3, title: 'Real-time visibility', text: 'See what is pending, approved, and impacting your bottom line.' },
     { icon: ShieldCheck, title: 'Enterprise security', text: 'Role-based access, SSO-ready controls, and complete audit trails.' },
 ];
 
-export default function LandingPage(_: LandingPageProps) {
+export default function LandingPage() {
     const [menuOpen, setMenuOpen] = useState(false);
 
     return (

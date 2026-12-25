@@ -1,29 +1,22 @@
-// For more info, see https://github.com/storybookjs/eslint-plugin-storybook#configuration-flat-config-format
-import storybook from "eslint-plugin-storybook";
-
 import js from '@eslint/js'
-import globals from 'globals'
+import { defineConfig, globalIgnores } from 'eslint/config'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
-import { defineConfig, globalIgnores } from 'eslint/config'
+import storybook from 'eslint-plugin-storybook'
+import globals from 'globals'
+import tseslint from 'typescript-eslint'
 
-export default defineConfig([globalIgnores(['dist', '.storybook', 'src/stories']), {
-  files: ['**/*.{js,jsx}'],
-  extends: [
-    js.configs.recommended,
-    reactHooks.configs.flat.recommended,
-    reactRefresh.configs.vite,
-  ],
-  languageOptions: {
-    ecmaVersion: 2020,
-    globals: globals.browser,
-    parserOptions: {
-      ecmaVersion: 'latest',
-      ecmaFeatures: { jsx: true },
-      sourceType: 'module',
-    },
+export default defineConfig([
+  globalIgnores(['dist', 'storybook-static', 'coverage', '!.storybook']),
+  {
+    files: ['**/*.{js,ts,tsx}'],
+    extends: [js.configs.recommended, tseslint.configs.recommended],
+    languageOptions: { globals: globals.browser },
   },
-  rules: {
-    'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/stories/**'],
+    extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
   },
-}, ...storybook.configs["flat/recommended"]])
+  ...storybook.configs['flat/recommended'],
+])

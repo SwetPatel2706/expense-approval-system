@@ -4,16 +4,6 @@
     margin: 0 auto;
 }
 
-.page-header {
-    margin-bottom: 2rem;
-}
-
-.page-title {
-    font-size: 1.875rem;
-    font-weight: 800;
-    color: var(--color-slate-900);
-}
-
 .form-card {
     background-color: var(--color-white);
     padding: 2rem;
@@ -115,7 +105,7 @@
 }
 
 .input-with-addon {
-    padding-left: 2.5rem;
+    padding-left: 3rem;
 }
 
 .error-msg {

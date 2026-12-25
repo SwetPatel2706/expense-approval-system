@@ -25,12 +25,33 @@ model User {
   reports         User[]           @relation("UserManager")
   expenses        Expense[]
   approvalActions ApprovalAction[]
+  sentInvites     UserInvite[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   deletedAt       DateTime?
   createdBy       String?
   updatedBy       String?
   deletedBy       String?
+
+  @@index([companyId])
+}
+
+/// Pending invitation to join a company. Only the SHA-256 hash of the token is
+/// stored; the raw token exists solely in the link shown to the admin.
+model UserInvite {
+  id          String    @id @default(uuid())
+  email       String
+  role        Role
+  companyId   String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  invitedById String
+  invitedBy   User      @relation(fields: [invitedById], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([companyId, email])
 }
 
 model Expense {
@@ -52,8 +73,8 @@ model Expense {
   updatedBy       String?
   deletedBy       String?
 
-  @@index([companyId, userId])
-  @@index([companyId, id])
+  @@index([companyId, userId, createdAt])
+  @@index([companyId, createdAt])
 }
 
 model ApprovalStep {
@@ -70,10 +91,9 @@ model ApprovalStep {
   createdBy    String?
   updatedBy    String?
   deletedBy    String?
-  // TODO: [PERF] Consider adding @@index([approverRole, status]) for getPendingApprovals query
 
   @@unique([expenseId, stepOrder])
-  @@index([expenseId])
+  @@index([approverRole, status])
 }
 
 model ApprovalAction {

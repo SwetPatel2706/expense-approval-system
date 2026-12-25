@@ -1,59 +1,32 @@
 // server/src/routes/auth.routes.ts
 
 import { Router } from "express";
-import { z } from "zod";
 
-import { validateCredentials, signToken } from "../services/auth.service.js";
-import { AppError } from "../errors/app-error.js";
-import { ERROR_CODE } from "../errors/error-codes.js";
-import { HTTP_STATUS } from "../constants/http-status.js";
-import { asyncHandler } from "../middlewares/async-handler.js";
+import * as authController from "../controllers/auth.controller.js";
+import { authMiddleware } from "../middlewares/auth.middleware.js";
+import { authIpLimiter, loginEmailLimiter, registerLimiter } from "../middlewares/rate-limit.js";
 import { validate } from "../middlewares/validate.js";
+import { acceptInviteSchema, loginSchema, registerSchema } from "../schemas/auth.schema.js";
 
 const router = Router();
 
-const loginSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z.string().min(1, "Password is required"),
-});
-
-/**
- * POST /auth/login
- * Public — no authMiddleware applied here.
- *
- * Body: { email: string, password: string }
- * Response: { token: string, user: SafeUser }
- */
+// Public
 router.post(
   "/login",
+  authIpLimiter,
   validate(loginSchema),
-  asyncHandler(async (req, res) => {
-    const { email, password } = req.body as z.infer<typeof loginSchema>;
-
-    const user = await validateCredentials(email, password);
-
-    if (!user) {
-      throw new AppError(
-        "Invalid email or password",
-        HTTP_STATUS.UNAUTHORIZED,
-        ERROR_CODE.AUTH_UNAUTHORIZED
-      );
-    }
-
-    const token = signToken(user);
-
-    res.status(HTTP_STATUS.OK).json({
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        role: user.role,
-        companyId: user.companyId,
-      },
-    });
-  })
+  loginEmailLimiter,
+  authController.login
 );
+router.post("/register", registerLimiter, validate(registerSchema), authController.register);
+router.post(
+  "/accept-invite",
+  authIpLimiter,
+  validate(acceptInviteSchema),
+  authController.acceptInvite
+);
+
+// Protected
+router.get("/me", authMiddleware, authController.getCurrentUser);
 
 export default router;

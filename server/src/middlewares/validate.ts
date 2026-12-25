@@ -1,11 +1,13 @@
 // server/src/middlewares/validate.ts
 
-import { ZodSchema } from "zod";
-import { Request, Response, NextFunction } from "express";
+import type { ZodType } from "zod";
+import type { Request, Response, NextFunction } from "express";
 
 export const validate =
-  (schema: ZodSchema) =>
+  (schema: ZodType) =>
   (req: Request, _res: Response, next: NextFunction) => {
-    schema.parse(req.body); // throws ZodError
+    // Keep the parsed value so trims, casing and defaults reach the handler and
+    // unknown keys are dropped. Throws ZodError on invalid input.
+    req.body = schema.parse(req.body);
     next();
   };
