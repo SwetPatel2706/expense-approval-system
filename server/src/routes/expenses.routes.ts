@@ -24,11 +24,8 @@ router.post(
 router.patch("/:id", validate(updateExpenseSchema), expensesController.updateExpense);
 router.delete("/:id", expensesController.deleteExpense);
 
-// Submit expense
-router.post(
-    "/:id/submit",
-    requireAnyRole(["EMPLOYEE", "MANAGER"]),
-    expensesController.submitExpense
-);
+// Send your own draft for approval, or take it back while it is in review
+router.post("/:id/submit", expensesController.submitExpense);
+router.post("/:id/withdraw", expensesController.withdrawExpense);
 
 export default router;

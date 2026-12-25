@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { z } from "zod";
 
 import prisma from "../db.js";
 import { env } from "../config/env.config.js";
@@ -20,12 +21,8 @@ const BCRYPT_ROUNDS = 10;
 // as long to reject as wrong passwords.
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", BCRYPT_ROUNDS);
 
-export interface TokenPayload {
-  sub: string; // userId
-  email: string;
-  companyId: string;
-  role: AuthRole;
-}
+// Only the user id is trusted. Role and company are always read from the database.
+const tokenPayloadSchema = z.object({ sub: z.string().min(1) });
 
 export interface SafeUser {
   id: string;
@@ -108,15 +105,20 @@ export async function acceptInvite(data: AcceptInviteBody): Promise<SafeUser> {
         data: { acceptedAt: new Date() },
       });
 
-      if (claimed.count === 0) {
+      // An invite is only as good as the admin behind it
+      const invite =
+        claimed.count === 1 &&
+        (await tx.userInvite.findFirst({
+          where: { tokenHash, invitedBy: { role: "ADMIN", deletedAt: null } },
+        }));
+
+      if (!invite) {
         throw new AppError(
           "This invitation is invalid or has expired",
           HTTP_STATUS.BAD_REQUEST,
           ERROR_CODE.BAD_REQUEST
         );
       }
-
-      const invite = await tx.userInvite.findUniqueOrThrow({ where: { tokenHash } });
 
       return tx.user.create({
         data: {
@@ -138,17 +140,15 @@ export async function acceptInvite(data: AcceptInviteBody): Promise<SafeUser> {
 
 /** Signs a short-lived JWT access token for the given user. */
 export function signToken(user: SafeUser): string {
-  const payload: TokenPayload = {
-    sub: user.id,
-    email: user.email,
-    companyId: user.companyId,
-    role: user.role,
-  };
-
-  return jwt.sign(payload, env.JWT_SECRET, {
+  return jwt.sign({ sub: user.id }, env.JWT_SECRET, {
     algorithm: "HS256",
     expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"],
   });
+}
+
+/** Verifies a token's signature, expiry and contents. Throws if any is wrong. */
+export function verifyToken(token: string): z.infer<typeof tokenPayloadSchema> {
+  return tokenPayloadSchema.parse(jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"] }));
 }
 
 function toEmailTakenError(err: unknown): unknown {

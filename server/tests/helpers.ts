@@ -87,3 +87,9 @@ export async function createSubmitted(as: TestUser) {
   if (res.status !== 200) throw new Error(`Could not submit expense: ${JSON.stringify(res.body)}`);
   return expense;
 }
+
+export const act = (id: string, as: TestUser, action: "APPROVE" | "REJECT", comment?: string) =>
+  api("POST", `/approvals/${id}/act`, { as, body: { action, comment } });
+
+export const pendingIds = async (as: TestUser) =>
+  ((await api("GET", "/approvals/pending", { as })).body as { id: string }[]).map((e) => e.id);

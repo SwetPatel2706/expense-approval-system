@@ -3,6 +3,7 @@
 // Tests write to the database, so this never falls back to DATABASE_URL or a
 // .env file, and it refuses databases whose name does not end in "_test".
 import { spawnSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -23,10 +24,14 @@ const env = {
   TRUST_PROXY: "1",
 };
 
+const testFiles = readdirSync("tests")
+  .filter((name) => name.endsWith(".test.ts"))
+  .map((name) => `tests/${name}`);
+
 function run(command, args) {
   const { status } = spawnSync(command, args, { stdio: "inherit", env });
   if (status !== 0) process.exit(status ?? 1);
 }
 
 run(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"]);
-run(process.execPath, ["--import", "tsx", "--test", ...["auth", "expenses", "users"].map((name) => `tests/${name}.test.ts`)]);
+run(process.execPath, ["--import", "tsx", "--test", ...testFiles]);

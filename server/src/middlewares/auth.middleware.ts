@@ -6,10 +6,8 @@ import jwt from "jsonwebtoken";
 import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
-import { env } from "../config/env.config.js";
-import { findActiveUser } from "../services/auth.service.js";
+import { findActiveUser, verifyToken } from "../services/auth.service.js";
 import type { AuthRole } from "../auth.types.js";
-import type { TokenPayload } from "../services/auth.service.js";
 
 /**
  * JWT authentication middleware.
@@ -36,9 +34,9 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
 
   const token = authHeader.slice(7); // strip "Bearer "
 
-  let payload: TokenPayload;
+  let payload: ReturnType<typeof verifyToken>;
   try {
-    payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"] }) as unknown as TokenPayload;
+    payload = verifyToken(token);
   } catch (err) {
     const message =
       err instanceof jwt.TokenExpiredError

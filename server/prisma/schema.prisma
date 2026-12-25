@@ -55,31 +55,38 @@ model UserInvite {
 }
 
 model Expense {
-  id              String         @id @default(uuid())
-  amount          Decimal
-  currency        String
-  category        String
-  status          ExpenseStatus  @default(PENDING)
-  approvalState   ApprovalState  @default(DRAFT)
-  activeStepOrder Int?
-  userId          String
-  companyId       String
-  user            User           @relation(fields: [userId], references: [id])
-  approvalSteps   ApprovalStep[]
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  deletedAt       DateTime?
-  createdBy       String?
-  updatedBy       String?
-  deletedBy       String?
+  id                  String         @id @default(uuid())
+  amount              Decimal
+  currency            String
+  category            String
+  status              ExpenseStatus  @default(PENDING)
+  approvalState       ApprovalState  @default(DRAFT)
+  activeStepOrder     Int?
+  /// Role of the active step, or null when nothing is waiting. Lets the pending
+  /// list be read straight from an index.
+  currentApproverRole Role?
+  submittedAt         DateTime?
+  userId              String
+  companyId           String
+  user                User           @relation(fields: [userId], references: [id])
+  approvalSteps       ApprovalStep[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  deletedAt           DateTime?
+  createdBy           String?
+  updatedBy           String?
+  deletedBy           String?
 
   @@index([companyId, userId, createdAt])
   @@index([companyId, createdAt])
+  @@index([companyId, currentApproverRole, submittedAt])
 }
 
 model ApprovalStep {
   id           String           @id @default(uuid())
   expenseId    String
+  /// 1 for the first submission, +1 each time a withdrawn expense is resubmitted
+  round        Int              @default(1)
   stepOrder    Int
   approverRole Role
   status       StepStatus       @default(PENDING)
@@ -87,13 +94,13 @@ model ApprovalStep {
   actions      ApprovalAction[]
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
+  /// Set when the submission this step belongs to was withdrawn
   deletedAt    DateTime?
   createdBy    String?
   updatedBy    String?
   deletedBy    String?
 
-  @@unique([expenseId, stepOrder])
-  @@index([approverRole, status])
+  @@unique([expenseId, round, stepOrder])
 }
 
 model ApprovalAction {
@@ -138,6 +145,8 @@ enum StepStatus {
   PENDING
   APPROVED
   REJECTED
+  /// Nobody could approve this step, so the flow moved past it
+  SKIPPED
 }
 
 enum ApprovalActionType {

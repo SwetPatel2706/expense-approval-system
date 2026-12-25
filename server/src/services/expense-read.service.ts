@@ -21,7 +21,7 @@ export const expenseSummaryInclude = {
 const expenseDetailInclude = {
   user: { select: personSelect },
   approvalSteps: {
-    orderBy: { stepOrder: "asc" },
+    orderBy: [{ round: "asc" }, { stepOrder: "asc" }],
     include: {
       actions: {
         orderBy: { createdAt: "asc" },
@@ -48,7 +48,10 @@ function visibleExpenses(auth: AuthContext): Prisma.ExpenseWhereInput {
   const visibleBecause: Prisma.ExpenseWhereInput[] = [{ userId: auth.userId }];
 
   if (auth.role === "MANAGER") {
-    visibleBecause.push({ approvalSteps: { some: { approverRole: "MANAGER" } } });
+    visibleBecause.push({
+      approvalState: { not: "DRAFT" }, // withdrawn drafts keep their old steps
+      approvalSteps: { some: { approverRole: "MANAGER" } },
+    });
   }
   if (auth.role === "ADMIN") {
     visibleBecause.push({ approvalState: { not: "DRAFT" } });

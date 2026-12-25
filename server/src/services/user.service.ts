@@ -8,6 +8,7 @@ import { HTTP_STATUS } from "../constants/http-status.js";
 import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
 import type { CreateInviteBody, UpdateUserBody } from "../schemas/user.schema.js";
+import { lockActiveAdmins, skipUnstaffedManagerSteps } from "./approval-staffing.service.js";
 import { createInviteToken, hashInviteToken } from "./invite-token.js";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -44,7 +45,6 @@ export async function listUsers(auth: AuthContext) {
 
 /** Changes a colleague's role and/or activates or deactivates their account. */
 export async function updateUser(id: string, data: UpdateUserBody, auth: AuthContext) {
-  // Also guarantees the company always keeps at least one admin.
   if (id === auth.userId) {
     throw new AppError(
       "You cannot change your own role or status",
@@ -53,27 +53,44 @@ export async function updateUser(id: string, data: UpdateUserBody, auth: AuthCon
     );
   }
 
-  const result = await prisma.user.updateMany({
-    where: { id, companyId: auth.companyId },
-    data: {
-      ...(data.role && { role: data.role }),
-      ...(data.active !== undefined && {
-        deletedAt: data.active ? null : new Date(),
-        deletedBy: data.active ? null : auth.userId,
-      }),
-      updatedBy: auth.userId,
-    },
-  });
+  return prisma.$transaction(async (tx) => {
+    // The caller is still an admin and can't change themselves, so the company
+    // always keeps at least one admin, even if two admins demote each other.
+    const adminIds = await lockActiveAdmins(tx, auth.companyId, { shared: false });
+    if (!adminIds.includes(auth.userId)) {
+      throw new AppError(
+        "You are no longer an administrator",
+        HTTP_STATUS.FORBIDDEN,
+        ERROR_CODE.AUTH_FORBIDDEN
+      );
+    }
 
-  if (result.count === 0) {
-    throw new AppError("User not found", HTTP_STATUS.NOT_FOUND, ERROR_CODE.RESOURCE_NOT_FOUND);
-  }
+    const result = await tx.user.updateMany({
+      where: { id, companyId: auth.companyId },
+      data: {
+        ...(data.role && { role: data.role }),
+        ...(data.active !== undefined && {
+          deletedAt: data.active ? null : new Date(),
+          deletedBy: data.active ? null : auth.userId,
+        }),
+        updatedBy: auth.userId,
+      },
+    });
+    if (result.count === 0) {
+      throw new AppError("User not found", HTTP_STATUS.NOT_FOUND, ERROR_CODE.RESOURCE_NOT_FOUND);
+    }
 
-  const user = await prisma.user.findUniqueOrThrow({
-    where: { id },
-    select: directoryUserSelect,
+    const user = await tx.user.findUniqueOrThrow({ where: { id }, select: directoryUserSelect });
+
+    // Someone who is no longer an admin must not be able to return through a
+    // link they created earlier. acceptInvite checks this as well.
+    if (user.role !== "ADMIN" || user.deletedAt) {
+      await tx.userInvite.deleteMany({ where: { invitedById: id, acceptedAt: null } });
+    }
+    await skipUnstaffedManagerSteps(tx, auth);
+
+    return toDirectoryUser(user);
   });
-  return toDirectoryUser(user);
 }
 
 /** Invites that have not been accepted yet, including expired ones. */

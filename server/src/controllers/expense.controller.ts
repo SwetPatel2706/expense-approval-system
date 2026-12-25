@@ -77,3 +77,14 @@ export const submitExpense = asyncHandler(
     res.status(HTTP_STATUS.OK).json(expense);
   }
 );
+
+/**
+ * POST /expenses/:id/withdraw
+ * Take an expense back out of review so it can be corrected.
+ */
+export const withdrawExpense = asyncHandler(
+  async (req: Request, res: Response) => {
+    const expense = await approvalService.withdrawExpense(req.params.id as string, req.auth);
+    res.status(HTTP_STATUS.OK).json(expense);
+  }
+);

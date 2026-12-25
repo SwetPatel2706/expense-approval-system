@@ -1,4 +1,4 @@
-import type { Expense, Prisma } from "@prisma/client";
+import type { ApprovalState, Expense, Prisma } from "@prisma/client";
 
 import prisma from "../db.js";
 import type { AuthContext } from "../auth.types.js";
@@ -28,29 +28,31 @@ export async function updateExpense(
   data: UpdateExpenseBody,
   auth: AuthContext
 ): Promise<Expense> {
-  await changeOwnDraft(prisma, id, { ...data, updatedBy: auth.userId }, auth);
+  await changeOwnExpense(prisma, id, "DRAFT", { ...data, updatedBy: auth.userId }, auth);
   return prisma.expense.findUniqueOrThrow({ where: { id } });
 }
 
 /** Soft-delete an expense. Only the creator can, and only while it is a draft. */
 export async function deleteExpense(id: string, auth: AuthContext): Promise<void> {
-  await changeOwnDraft(prisma, id, { deletedAt: new Date(), deletedBy: auth.userId }, auth);
+  await changeOwnExpense(prisma, id, "DRAFT", { deletedAt: new Date(), deletedBy: auth.userId }, auth);
 }
 
 /**
- * Applies `data` only if the expense is still the user's own draft. The state
- * check is part of the UPDATE, so it cannot race with a concurrent submit.
+ * Applies `data` only if the expense is the user's own and still in state
+ * `from`. The state check is part of the UPDATE, so it cannot race with a
+ * concurrent submit or approval.
  */
-export async function changeOwnDraft(
+export async function changeOwnExpense(
   db: Prisma.TransactionClient,
   id: string,
+  from: Extract<ApprovalState, "DRAFT" | "IN_REVIEW">,
   data: Prisma.ExpenseUncheckedUpdateManyInput,
   auth: AuthContext
 ): Promise<void> {
   const ownExpense = { id, companyId: auth.companyId, userId: auth.userId, deletedAt: null };
 
   const result = await db.expense.updateMany({
-    where: { ...ownExpense, approvalState: "DRAFT" },
+    where: { ...ownExpense, approvalState: from },
     data,
   });
   if (result.count > 0) return;
@@ -58,7 +60,7 @@ export async function changeOwnDraft(
   const exists = await db.expense.findFirst({ where: ownExpense, select: { id: true } });
   if (exists) {
     throw new AppError(
-      "This expense has already been submitted",
+      from === "DRAFT" ? "This expense has already been submitted" : "This expense is not in review",
       HTTP_STATUS.CONFLICT,
       ERROR_CODE.RESOURCE_CONFLICT
     );

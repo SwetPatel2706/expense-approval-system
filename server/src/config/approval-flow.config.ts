@@ -8,11 +8,11 @@ export interface ApprovalStepConfig {
 /**
  * Approval chain for a new submission, based on who is submitting.
  *
- * Employees go through a manager and then an admin. A manager's own expense
- * skips the manager step, so it never waits on the person who submitted it.
+ * Employees go through a manager and then an admin. Everyone else skips the
+ * manager step, so an expense never waits on the person who submitted it.
  */
 export function getApprovalSteps(submitterRole: AuthRole): ApprovalStepConfig[] {
-  if (submitterRole === "MANAGER") {
+  if (submitterRole !== "EMPLOYEE") {
     return [{ order: 1, role: "ADMIN" }];
   }
 

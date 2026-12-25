@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { api, createCompany, createDraft, createSubmitted, createUser, type TestUser } from "./helpers.js";
-
-const act = (id: string, as: TestUser, action: "APPROVE" | "REJECT", comment?: string) =>
-  api("POST", `/approvals/${id}/act`, { as, body: { action, comment } });
-
-const pendingIds = async (as: TestUser) =>
-  ((await api("GET", "/approvals/pending", { as })).body as { id: string }[]).map((e) => e.id);
+import { act, api, createCompany, createDraft, createSubmitted, createUser, pendingIds } from "./helpers.js";
 
 test("an employee expense is approved by a manager, then an admin", async () => {
   const { employee, manager, admin } = await createCompany();
