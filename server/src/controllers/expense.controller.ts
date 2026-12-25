@@ -4,16 +4,27 @@ import { HTTP_STATUS } from "../constants/http-status.js";
 import * as expenseService from "../services/expense.service.js";
 import * as expenseReadService from "../services/expense-read.service.js";
 import * as approvalService from "../services/approval.service.js";
+import { listExpensesQuery } from "../schemas/list.schema.js";
 import type { CreateExpenseBody, UpdateExpenseBody } from "../schemas/expense.schema.js";
 
 /**
  * GET /expenses
- * List all expenses visible to the current user.
+ * One page of the expenses visible to the current user.
  */
 export const getExpenses = asyncHandler(
   async (req: Request, res: Response) => {
-    const expenses = await expenseReadService.listExpenses(req.auth);
-    res.status(HTTP_STATUS.OK).json(expenses);
+    const query = listExpensesQuery.parse(req.query);
+    res.status(HTTP_STATUS.OK).json(await expenseReadService.listExpenses(query, req.auth));
+  }
+);
+
+/**
+ * GET /expenses/summary
+ * Counts and totals for the dashboard.
+ */
+export const getExpenseSummary = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.status(HTTP_STATUS.OK).json(await expenseReadService.getExpenseSummary(req.auth));
   }
 );
 

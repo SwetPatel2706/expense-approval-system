@@ -6,8 +6,8 @@ import { createExpenseSchema, updateExpenseSchema } from "../schemas/expense.sch
 
 const router = Router();
 
-// List all expenses
 router.get("/", expensesController.getExpenses);
+router.get("/summary", expensesController.getExpenseSummary);
 
 // Get specific expense
 router.get("/:id", expensesController.getExpenseById);

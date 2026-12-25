@@ -64,7 +64,7 @@ test("registering creates an admin in a new, empty company", async () => {
   assert.equal(first.status, 201);
   assert.equal(first.body.user.role, "ADMIN");
   assert.equal((await api("GET", "/users", { as: first.body })).body.length, 1);
-  assert.deepEqual((await api("GET", "/expenses", { as: first.body })).body, []);
+  assert.deepEqual((await api("GET", "/expenses", { as: first.body })).body.items, []);
 
   assert.equal((await api("POST", "/auth/register", { body })).status, 409);
   const other = await api("POST", "/auth/register", { body: { ...body, email: uniqueEmail() } });

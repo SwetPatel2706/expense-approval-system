@@ -4,16 +4,18 @@ import { HTTP_STATUS } from "../constants/http-status.js";
 import * as approvalService from "../services/approval.service.js";
 import * as approvalReadService from "../services/approval-read.service.js";
 import { getExpenseDetail } from "../services/expense-read.service.js";
+import { listPendingQuery } from "../schemas/list.schema.js";
 import type { ActOnApprovalBody } from "../schemas/approval.schema.js";
 
 /**
  * GET /approvals/pending
- * List all pending approvals for the current user (based on their role).
+ * One page of the expenses waiting for the current user's decision.
  */
 export const getPendingApprovals = asyncHandler(
     async (req: Request, res: Response) => {
-        const expenses = await approvalReadService.getPendingApprovals(req.auth);
-        res.status(HTTP_STATUS.OK).json(expenses);
+        const query = listPendingQuery.parse(req.query);
+        const page = await approvalReadService.getPendingApprovals(query, req.auth);
+        res.status(HTTP_STATUS.OK).json(page);
     }
 );
 

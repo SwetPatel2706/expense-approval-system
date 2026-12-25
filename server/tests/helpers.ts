@@ -92,8 +92,8 @@ export async function createDraft(as: TestUser, body: Record<string, unknown> = 
   return res.body as { id: string };
 }
 
-export async function createSubmitted(as: TestUser) {
-  const expense = await createDraft(as);
+export async function createSubmitted(as: TestUser, body: Record<string, unknown> = {}) {
+  const expense = await createDraft(as, body);
   const res = await api("POST", `/expenses/${expense.id}/submit`, { as });
   if (res.status !== 200) throw new Error(`Could not submit expense: ${JSON.stringify(res.body)}`);
   return expense;
@@ -103,4 +103,4 @@ export const act = (id: string, as: TestUser, action: "APPROVE" | "REJECT", comm
   api("POST", `/approvals/${id}/act`, { as, body: { action, comment } });
 
 export const pendingIds = async (as: TestUser) =>
-  ((await api("GET", "/approvals/pending", { as })).body as { id: string }[]).map((e) => e.id);
+  ((await api("GET", "/approvals/pending", { as })).body.items as { id: string }[]).map((e) => e.id);

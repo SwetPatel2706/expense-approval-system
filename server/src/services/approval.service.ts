@@ -164,6 +164,8 @@ export async function actOnExpenseApproval(
  * `getPendingApprovals` must stay in line with these rules.
  */
 export function getActionBlocker(expense: ReviewableExpense, auth: AuthContext): AppError | null {
+  const currentSteps = expense.approvalSteps.filter((s) => !s.deletedAt);
+
   if (expense.approvalState !== "IN_REVIEW") {
     return new AppError(
       "Expense is not in review",
@@ -191,7 +193,7 @@ export function getActionBlocker(expense: ReviewableExpense, auth: AuthContext):
 
   if (auth.role !== step.approverRole) {
     // A colleague with the same role got there first and the flow moved on
-    const alreadyDecided = expense.approvalSteps.some(
+    const alreadyDecided = currentSteps.some(
       (s) => s.approverRole === auth.role && s.status !== "PENDING"
     );
     return alreadyDecided
@@ -208,7 +210,7 @@ export function getActionBlocker(expense: ReviewableExpense, auth: AuthContext):
   }
 
   // Someone promoted between two steps must not make both decisions
-  const hasActed = expense.approvalSteps.some((s) =>
+  const hasActed = currentSteps.some((s) =>
     s.actions.some((a) => a.actorUserId === auth.userId)
   );
   if (hasActed) {

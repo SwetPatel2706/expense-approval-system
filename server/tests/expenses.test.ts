@@ -83,10 +83,10 @@ test("drafts are visible to their creator only", async () => {
   assert.equal((await api("GET", `/expenses/${id}`, { as: employee })).status, 200);
   assert.equal((await api("GET", `/expenses/${id}`, { as: manager })).status, 404);
   assert.equal((await api("GET", `/expenses/${id}`, { as: admin })).status, 404);
-  assert.deepEqual((await api("GET", "/expenses", { as: admin })).body, []);
+  assert.deepEqual((await api("GET", "/expenses", { as: admin })).body.items, []);
 
   await api("POST", `/expenses/${id}/submit`, { as: employee });
-  assert.equal((await api("GET", "/expenses", { as: admin })).body.length, 1);
+  assert.equal((await api("GET", "/expenses", { as: admin })).body.items.length, 1);
 });
 
 test("drafts can be edited and deleted by their creator", async () => {
