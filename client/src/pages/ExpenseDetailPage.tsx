@@ -1,142 +1,118 @@
-import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { CheckCircle2, XCircle, CircleDot, Circle } from 'lucide-react';
-import { approvalApi } from '../api/approval.api';
+import { useCallback, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { expenseApi } from '../api/expense.api';
-import { toExpenseViewModel } from '../adapters/expense.adapter';
-import type { ExpenseViewModel, ApprovalActionViewModel } from '../adapters/expense.adapter';
-import type { ApiError } from '../types';
-import { usePendingApprovals } from '../hooks/usePendingApprovals';
-import { useApprovalAction } from '../hooks/useApprovalAction';
-import { useToastStore } from '../store/useToastStore';
+import { getErrorMessage } from '../api/http';
+import { toExpenseDetailViewModel } from '../adapters/expense.adapter';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DecisionDialog } from '../components/DecisionDialog';
+import { ErrorState } from '../components/ErrorState';
+import { InlineError } from '../components/InlineError';
 import { Loader } from '../components/Loader';
 import { StatusBadge } from '../components/StatusBadge';
-import { Modal } from '../components/Modal';
-import clsx from 'clsx';
+import { ApprovalStepItem, TimelineItem } from '../components/TimelineItem';
+import { useApprovalAction } from '../hooks/useApprovalAction';
+import { useAsyncData } from '../hooks/useAsyncData';
+import { useToastStore } from '../store/useToastStore';
 import './ExpenseDetailPage.css';
 
+type Dialog = 'APPROVE' | 'REJECT' | 'DELETE' | 'WITHDRAW';
+
 export default function ExpenseDetailPage() {
-    const { id } = useParams<{ id: string }>();
+    const { id = '' } = useParams<{ id: string }>();
+    // Keyed so that no state carries over from one expense to the next
+    return <ExpenseDetail key={id} id={id} />;
+}
+
+function ExpenseDetail({ id }: { id: string }) {
     const navigate = useNavigate();
-    const { addToast } = useToastStore();
+    const addToast = useToastStore((s) => s.addToast);
 
-    const [expense, setExpense] = useState<ExpenseViewModel | null>(null);
-    const [loading, setLoading] = useState(true);
+    const load = useCallback(async () => toExpenseDetailViewModel(await expenseApi.getExpenseById(id)), [id]);
+    const { data: expense, error: loadError, reload } = useAsyncData(load);
+    const approval = useApprovalAction(id);
 
-    // Action Modal State
-    const [showModal, setShowModal] = useState(false);
-    const [actionType, setActionType] = useState<'APPROVE' | 'REJECT' | null>(null);
-    const [comment, setComment] = useState('');
+    const [dialog, setDialog] = useState<Dialog | null>(null);
+    const [saving, setSaving] = useState(false);
 
-    // ✅ Authoritative source: server determines eligibility — no role/step inference
-    const { actionableIds, loading: pendingLoading } = usePendingApprovals();
+    if (!expense) return loadError ? <ErrorState message={loadError} onRetry={reload} /> : <Loader />;
 
-    // ✅ Null-safe hook: expense?.id ?? null prevents runtime errors on initial render.
-    //    Conflict/error state resets automatically when navigating to a different expense.
-    const { act, loading: processing, conflict } = useApprovalAction(expense?.id ?? null);
+    // The server decides what is allowed; no role or state rules are repeated here
+    const { canEdit, canWithdraw, canDecide } = expense.permissions;
 
-    useEffect(() => {
-        if (id) loadData();
-    }, [id]);
+    const openDialog = (type: Dialog) => {
+        approval.clearError();
+        setDialog(type);
+    };
+    const closeDialog = () => setDialog(null);
 
-    const loadData = async () => {
-        setLoading(true);
+    const submitDecision = async (action: 'APPROVE' | 'REJECT', comment: string) => {
+        const stepId = expense.approvalSteps.find((step) => step.isActive)?.id ?? '';
+        const outcome = await approval.act(stepId, action, comment);
+        if (outcome === 'error') return; // The dialog shows the error and allows a retry
+
+        await reload();
+        closeDialog();
+
+        if (outcome === 'success') {
+            addToast(`Expense ${action === 'APPROVE' ? 'approved' : 'rejected'}`, 'success');
+        } else {
+            addToast('This expense changed in the meantime. Showing the latest state.', 'info');
+        }
+    };
+
+    /** Runs a change to the user's own expense, then shows the latest state. */
+    const change = async (request: () => Promise<unknown>, done: string, failed: string) => {
+        setSaving(true);
         try {
-            const dto = await approvalApi.getApprovalHistory(id!);
-            setExpense(toExpenseViewModel(dto));
-        } catch (err: unknown) {
-            const apiErr = err as ApiError;
+            await request();
+            addToast(done, 'success');
+        } catch (err) {
+            addToast(getErrorMessage(err, failed), 'error');
+        }
+        await reload();
+        closeDialog();
+        setSaving(false);
+    };
 
-            // If there is no approval history yet (e.g. draft or simple expense),
-            // fall back to the plain expense endpoint before treating it as "not found".
-            if (apiErr.status === 404) {
-                try {
-                    const dto = await expenseApi.getExpenseById(id!);
-                    setExpense(toExpenseViewModel(dto));
-                } catch (innerErr: unknown) {
-                    const inner = innerErr as ApiError;
-                    if (inner.status === 404) {
-                        addToast('Expense not found', 'error');
-                        navigate('/expenses');
-                    } else if (inner.status === 403) {
-                        addToast('Access denied', 'error');
-                        navigate('/expenses', { replace: true });
-                    } else {
-                        addToast('Failed to load expense', 'error');
-                    }
-                }
-            } else if (apiErr.status === 403) {
-                addToast('Access denied', 'error');
-                navigate('/expenses', { replace: true });
-            } else {
-                // Other errors from history endpoint: try plain expense as a best-effort fallback.
-                try {
-                    const dto = await expenseApi.getExpenseById(id!);
-                    setExpense(toExpenseViewModel(dto));
-                } catch {
-                    addToast('Failed to load expense', 'error');
-                }
-            }
-        } finally {
-            setLoading(false);
+    const submitDraft = () =>
+        change(() => expenseApi.submitExpense(id), 'Expense submitted for approval', 'Failed to submit expense');
+
+    const withdraw = () =>
+        change(() => expenseApi.withdrawExpense(id), 'Expense withdrawn. You can edit it again.', 'Failed to withdraw expense');
+
+    const deleteDraft = async () => {
+        setSaving(true);
+        try {
+            await expenseApi.deleteExpense(id);
+            addToast('Draft deleted', 'success');
+            navigate('/expenses', { replace: true });
+        } catch (err) {
+            addToast(getErrorMessage(err, 'Failed to delete draft'), 'error');
+            closeDialog();
+            setSaving(false);
+            await reload();
         }
     };
-
-    const handleActionClick = (type: 'APPROVE' | 'REJECT') => {
-        setActionType(type);
-        setShowModal(true);
-        setComment('');
-    };
-
-    const submitAction = async () => {
-        if (!expense || !actionType) return;
-
-        const updated = await act(actionType, comment);
-
-        if (updated) {
-            // ✅ Update local expense from hook result — no second network call
-            setExpense(updated);
-            addToast(
-                `Expense ${actionType === 'APPROVE' ? 'approved' : 'rejected'} successfully`,
-                'success',
-            );
-            setShowModal(false);
-        } else if (conflict) {
-            // 409: expense was already actioned concurrently
-            addToast(
-                'Action conflict: this expense was already actioned by another user.',
-                'error',
-            );
-            setShowModal(false);
-        }
-        // Other errors: hook sets error state; toast shown from it is optional — the
-        // modal stays open so the user can retry or cancel.
-    };
-
-    if (loading || pendingLoading) return <Loader />;
-    if (!expense) return <div>Expense not found</div>;
-
-    // ✅ canAct is derived solely from server-returned pending list + hook conflict state
-    // No role check. No approvalState check. No activeStep check.
-    const canAct = !conflict && actionableIds.has(expense.id);
 
     return (
         <div className="expense-detail-page">
             <div className="detail-header">
-                <div>
-                    <h2 className="text-2xl font-bold text-slate-900">Expense Details</h2>
-                    <p className="text-slate-500">ID: {expense.id}</p>
+                <div className="page-heading">
+                    <h2>Expense Details</h2>
+                    <p>ID: {expense.id}</p>
                 </div>
                 <StatusBadge status={expense.approvalState} />
             </div>
 
+            {loadError && <InlineError message={`Could not refresh: ${loadError}`} onRetry={reload} />}
+
             <div className="detail-grid">
                 {/* Main Details */}
                 <div className="detail-card">
-                    <h3 className="text-lg font-bold mb-4">Summary</h3>
+                    <h3 className="detail-title">Summary</h3>
                     <div className="detail-row">
                         <span className="detail-label">Amount</span>
-                        <span className="detail-value text-xl">{expense.amountFormatted}</span>
+                        <span className="detail-value">{expense.amountFormatted}</span>
                     </div>
                     <div className="detail-row">
                         <span className="detail-label">Category</span>
@@ -147,26 +123,41 @@ export default function ExpenseDetailPage() {
                         <span className="detail-value">{expense.submitterLabel}</span>
                     </div>
                     <div className="detail-row">
-                        <span className="detail-label">Submitted On</span>
+                        <span className="detail-label">Created On</span>
                         <span className="detail-value">{expense.createdAtLabel}</span>
                     </div>
 
-                    {/* Conflict inline warning */}
-                    {conflict && (
-                        <div className="conflict-warning">
-                            <span>⚠️</span>
-                            <span>
-                                This expense was already actioned. Refresh to see the latest state.
-                            </span>
+                    {canEdit && (
+                        <div className="action-bar">
+                            <button type="button" className="btn btn--primary" onClick={submitDraft} disabled={saving}>
+                                Submit for approval
+                            </button>
+                            <Link className="btn btn--secondary" to={`/expenses/${id}/edit`}>Edit</Link>
+                            <button
+                                type="button"
+                                className="btn btn--secondary"
+                                onClick={() => openDialog('DELETE')}
+                                disabled={saving}
+                            >
+                                Delete
+                            </button>
                         </div>
                     )}
 
-                    {canAct && (
+                    {canWithdraw && (
                         <div className="action-bar">
-                            <button className="btn-reject" onClick={() => handleActionClick('REJECT')}>
+                            <button type="button" className="btn btn--secondary" onClick={() => openDialog('WITHDRAW')}>
+                                Withdraw
+                            </button>
+                        </div>
+                    )}
+
+                    {canDecide && (
+                        <div className="action-bar">
+                            <button type="button" className="btn btn--danger" onClick={() => openDialog('REJECT')}>
                                 Reject
                             </button>
-                            <button className="btn-approve" onClick={() => handleActionClick('APPROVE')}>
+                            <button type="button" className="btn btn--success" onClick={() => openDialog('APPROVE')}>
                                 Approve
                             </button>
                         </div>
@@ -176,141 +167,62 @@ export default function ExpenseDetailPage() {
                 {/* Timeline */}
                 <div>
                     <h3 className="timeline-title">Approval Timeline</h3>
-                    <div className="timeline-container relative">
+                    <div className="timeline-container">
+                        {expense.approvalSteps.filter((step) => step.isSuperseded).map((step) => (
+                            <ApprovalStepItem key={step.id} step={step} flowRejected={false} />
+                        ))}
+
                         <TimelineItem
-                            role="Owner"
-                            date={expense.createdAtLabel}
-                            status="SUBMITTED"
-                            isFirst
-                            isCompleted={expense.approvalState !== 'DRAFT'}
+                            title={expense.submitterLabel}
+                            date={expense.submittedAtLabel ?? expense.createdAtLabel}
+                            state={expense.isDraft ? 'current' : 'completed'}
+                            status={expense.isDraft ? 'Draft, not submitted' : 'Submitted'}
                         />
 
-                        {expense.approvalSteps.map((step) => (
-                            <TimelineItem
+                        {expense.approvalSteps.filter((step) => !step.isSuperseded).map((step) => (
+                            <ApprovalStepItem
                                 key={step.id}
-                                role={step.approverRole}
-                                status={step.status}
-                                actions={step.actions}
-                                isCurrent={step.status === 'PENDING' && expense.approvalState === 'IN_REVIEW'}
-                                isCompleted={step.status === 'APPROVED'}
-                                isRejected={step.status === 'REJECTED'}
+                                step={step}
+                                flowRejected={expense.approvalState === 'REJECTED'}
                             />
                         ))}
                     </div>
                 </div>
             </div>
 
-            {/* Action Modal */}
-            <Modal
-                isOpen={showModal}
-                onClose={() => setShowModal(false)}
-                title={actionType === 'APPROVE' ? 'Approve Expense' : 'Reject Expense'}
-            >
-                <div>
-                    <p className="text-slate-600 mb-4">
-                        {actionType === 'APPROVE'
-                            ? 'Are you sure you want to approve this expense? It will move to the next stage.'
-                            : 'Please provide a reason for rejecting this expense.'}
-                    </p>
+            {(dialog === 'APPROVE' || dialog === 'REJECT') && (
+                <DecisionDialog
+                    action={dialog}
+                    amount={expense.amountFormatted}
+                    submitter={expense.submitterLabel}
+                    loading={approval.loading}
+                    error={approval.error}
+                    onConfirm={(comment) => submitDecision(dialog, comment)}
+                    onClose={closeDialog}
+                />
+            )}
 
-                    <textarea
-                        className="w-full p-2 border border-slate-300 rounded mb-4"
-                        rows={3}
-                        placeholder={actionType === 'REJECT' ? 'Rejection reason (required)...' : 'Optional comment...'}
-                        value={comment}
-                        onChange={(e) => setComment(e.target.value)}
-                    />
+            {dialog === 'DELETE' && (
+                <ConfirmDialog
+                    title="Delete Draft"
+                    text={`Delete this ${expense.amountFormatted} draft? You can't undo this.`}
+                    confirmLabel="Delete draft"
+                    busy={saving}
+                    onConfirm={deleteDraft}
+                    onClose={closeDialog}
+                />
+            )}
 
-                    <div className="flex justify-end gap-2">
-                        <button
-                            className="px-4 py-2 text-slate-600 border border-slate-200 rounded hover:bg-slate-50"
-                            onClick={() => setShowModal(false)}
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            className={clsx(
-                                'px-4 py-2 text-white rounded font-bold',
-                                actionType === 'APPROVE'
-                                    ? 'bg-emerald-500 hover:bg-emerald-600'
-                                    : 'bg-red-500 hover:bg-red-600',
-                            )}
-                            onClick={submitAction}
-                            disabled={processing || (actionType === 'REJECT' && !comment.trim())}
-                        >
-                            {processing
-                                ? 'Processing...'
-                                : `Confirm ${actionType === 'APPROVE' ? 'Approval' : 'Rejection'}`}
-                        </button>
-                    </div>
-                </div>
-            </Modal>
-        </div>
-    );
-}
-
-// ─────────────────────────────────────────────────────────────────
-// Timeline sub-component — display only, no business logic
-// ─────────────────────────────────────────────────────────────────
-
-interface TimelineItemProps {
-    role: string;
-    date?: string;
-    status: string;
-    actions?: ApprovalActionViewModel[];
-    isFirst?: boolean;
-    isCurrent?: boolean;
-    isCompleted?: boolean;
-    isRejected?: boolean;
-}
-
-function TimelineItem({ role, date, status, actions, isCurrent, isCompleted, isRejected }: TimelineItemProps) {
-    const latestAction = actions && actions.length > 0 ? actions[actions.length - 1] : null;
-
-    // ✅ Icons from lucide-react — scale-110 applied on icon ONLY (not container) to
-    //    prevent vertical alignment shift and timeline connector misalignment
-    const Icon = isRejected
-        ? XCircle
-        : isCompleted
-            ? CheckCircle2
-            : isCurrent
-                ? CircleDot
-                : Circle;
-
-    const iconClass = clsx(
-        'transition-colors duration-200',
-        isCompleted && 'text-emerald-500',
-        isRejected && 'text-red-500',
-        isCurrent && 'text-blue-500 scale-110',
-        !isCompleted && !isRejected && !isCurrent && 'text-slate-400',
-    );
-
-    return (
-        <div className="timeline-item">
-            <div className="timeline-line"></div>
-            <div
-                className={clsx(
-                    'timeline-icon',
-                    isCompleted && 'completed',
-                    isCurrent && 'current',
-                    isRejected && 'rejected',
-                )}
-            >
-                {/* scale-110 is on the icon element itself, not the container div */}
-                <Icon size={20} className={iconClass} />
-            </div>
-            <div className="timeline-content">
-                <div className="timeline-header">
-                    <span className="timeline-role">{role}</span>
-                    <span className="timeline-date">{latestAction ? latestAction.createdAtLabel : date}</span>
-                </div>
-                <div className="timeline-status">
-                    {isRejected ? 'Rejected' : isCompleted ? 'Approved' : isCurrent ? 'Pending Review' : status}
-                </div>
-                {latestAction?.comment && (
-                    <div className="timeline-comment">"{latestAction.comment}"</div>
-                )}
-            </div>
+            {dialog === 'WITHDRAW' && (
+                <ConfirmDialog
+                    title="Withdraw Expense"
+                    text="It becomes a draft that you can edit. When you submit it again, it needs every approval again."
+                    confirmLabel="Withdraw"
+                    busy={saving}
+                    onConfirm={withdraw}
+                    onClose={closeDialog}
+                />
+            )}
         </div>
     );
 }

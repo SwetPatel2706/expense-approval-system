@@ -1,69 +1,44 @@
-import { useEffect, useState } from 'react';
-import { useAuthStore } from '../store/useAuthStore';
-import { expenseApi } from '../api/expense.api';
+import { Link } from 'react-router-dom';
 import { approvalApi } from '../api/approval.api';
-import { toExpenseViewModelList } from '../adapters/expense.adapter';
-import type { ExpenseViewModel } from '../adapters/expense.adapter';
+import { expenseApi } from '../api/expense.api';
+import { toExpensePage } from '../adapters/expense.adapter';
+import { formatMoney } from '../adapters/money';
+import { getDisplayName } from '../adapters/person';
+import { EmptyState } from '../components/EmptyState';
+import { ErrorState } from '../components/ErrorState';
 import { Loader } from '../components/Loader';
 import { StatusBadge } from '../components/StatusBadge';
-import { EmptyState } from '../components/EmptyState';
-import { Link, useNavigate } from 'react-router-dom';
-import { useToastStore } from '../store/useToastStore';
+import { useAsyncData } from '../hooks/useAsyncData';
+import { useAuthStore } from '../store/useAuthStore';
 import './DashboardPage.css';
 
+const loadDashboard = async () => {
+    const [summary, recent, pending] = await Promise.all([
+        expenseApi.getSummary(),
+        expenseApi.getExpenses({ limit: 5 }),
+        approvalApi.getPendingApprovals({ limit: 3 }),
+    ]);
+    return { summary, recent: toExpensePage(recent).items, pending: toExpensePage(pending).items };
+};
+
 export default function DashboardPage() {
-    const navigate = useNavigate();
-    const { user } = useAuthStore();
-    const { addToast } = useToastStore();
-    const [expenses, setExpenses] = useState<ExpenseViewModel[]>([]);
-    const [pendingApprovals, setPendingApprovals] = useState<ExpenseViewModel[]>([]);
-    const [loading, setLoading] = useState(true);
+    const user = useAuthStore((s) => s.user);
+    const { data, error, reload } = useAsyncData(loadDashboard);
+    const isAdmin = user?.role === 'ADMIN';
 
-    useEffect(() => {
-        if (!user) return;
+    if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loader />;
 
-        const controller = new AbortController();
-
-        const loadData = async () => {
-            try {
-                // UX optimisation: skip the pending fetch for employees — backend would return []
-                // This is NOT an authorisation decision; backend enforces access on every request.
-                const isApprover = user.role === 'MANAGER' || user.role === 'ADMIN';
-
-                const [myExpenses, approvals] = await Promise.all([
-                    expenseApi.getExpenses(),
-                    isApprover ? approvalApi.getPendingApprovals() : Promise.resolve([]),
-                ]);
-
-                if (controller.signal.aborted) return;
-
-                setExpenses(toExpenseViewModelList(myExpenses));
-                setPendingApprovals(toExpenseViewModelList(approvals));
-            } catch {
-                if (controller.signal.aborted) return;
-                addToast('Failed to load dashboard data', 'error');
-            } finally {
-                if (!controller.signal.aborted) setLoading(false);
-            }
-        };
-
-        loadData();
-        return () => controller.abort();
-    }, [user]);
-
-    if (loading) return <Loader />;
-
-    // Display-only stats computed from adapter view models
-    const totalSubmitted = expenses.reduce((sum, e) => sum + e.amountRaw, 0);
-    const inReviewCount = expenses.filter((e) => e.approvalState === 'IN_REVIEW').length;
-    const approvedCount = expenses.filter((e) => e.approvalState === 'APPROVED').length;
-    const rejectedCount = expenses.filter((e) => e.approvalState === 'REJECTED').length;
+    const { summary, recent, pending } = data;
+    const submittedTotals = summary.submittedTotals.map(({ amount, currency }) => formatMoney(Number(amount), currency));
 
     return (
         <div>
-            <header className="mb-8">
-                <h2 className="text-3xl font-black text-slate-900 tracking-tight">Dashboard</h2>
-                <p className="text-slate-500 text-sm mt-1">Welcome back, {user?.email.split('@')[0]}</p>
+            <header className="page-heading">
+                <h2>Dashboard</h2>
+                <p>
+                    Welcome back{user && `, ${getDisplayName(user)}`}
+                    {isAdmin && '. These figures cover your whole company.'}
+                </p>
             </header>
 
             {/* Summary Cards */}
@@ -71,45 +46,48 @@ export default function DashboardPage() {
                 <div className="summary-card">
                     <div className="card-header">
                         <span className="card-label">Total Submitted</span>
-                        <span className="material-symbols-outlined card-icon icon-primary">payments</span>
+                        <span className="material-symbols-outlined card-icon icon-primary" aria-hidden="true">payments</span>
                     </div>
-                    <p className="card-value">${totalSubmitted.toLocaleString()}</p>
+                    <p className="card-value">{submittedTotals[0] ?? '—'}</p>
+                    {submittedTotals.length > 1 && (
+                        <p className="card-extra">+ {submittedTotals.slice(1).join(' + ')}</p>
+                    )}
                 </div>
 
                 <div className="summary-card">
                     <div className="card-header">
                         <span className="card-label">In Review</span>
-                        <span className="material-symbols-outlined card-icon icon-blue">visibility</span>
+                        <span className="material-symbols-outlined card-icon icon-blue" aria-hidden="true">visibility</span>
                     </div>
-                    <p className="card-value">{inReviewCount}</p>
+                    <p className="card-value">{summary.counts.IN_REVIEW}</p>
                 </div>
 
                 <div className="summary-card">
                     <div className="card-header">
                         <span className="card-label">Approved</span>
-                        <span className="material-symbols-outlined card-icon icon-emerald">check_circle</span>
+                        <span className="material-symbols-outlined card-icon icon-emerald" aria-hidden="true">check_circle</span>
                     </div>
-                    <p className="card-value">{approvedCount}</p>
+                    <p className="card-value">{summary.counts.APPROVED}</p>
                 </div>
 
                 <div className="summary-card">
                     <div className="card-header">
                         <span className="card-label">Rejected</span>
-                        <span className="material-symbols-outlined card-icon icon-rose">cancel</span>
+                        <span className="material-symbols-outlined card-icon icon-rose" aria-hidden="true">cancel</span>
                     </div>
-                    <p className="card-value">{rejectedCount}</p>
+                    <p className="card-value">{summary.counts.REJECTED}</p>
                 </div>
             </section>
 
-            {/* Pending Approvals (Manager/Admin only — gated by server) */}
-            {pendingApprovals.length > 0 && (
-                <section className="mb-8">
+            {/* Pending approvals — the server returns none for employees */}
+            {pending.length > 0 && (
+                <section className="dashboard-section">
                     <div className="section-header">
-                        <h3 className="section-title">Pending Your Approval</h3>
-                        <Link to="/approvals" className="text-sm font-bold text-primary hover:underline">View All</Link>
+                        <h3 className="section-title">Pending Your Approval ({summary.awaitingMyDecision})</h3>
+                        <Link to="/approvals" className="link-action">View All</Link>
                     </div>
                     <div className="recent-list">
-                        {pendingApprovals.slice(0, 3).map((expense) => (
+                        {pending.map((expense) => (
                             <div key={expense.id} className="recent-item">
                                 <div className="item-left">
                                     <span className="item-amount">{expense.amountFormatted}</span>
@@ -118,12 +96,7 @@ export default function DashboardPage() {
                                     </span>
                                 </div>
                                 <div className="item-right">
-                                    <Link
-                                        to={`/expenses/${expense.id}`}
-                                        className="bg-primary text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-primary/90 transition-colors"
-                                    >
-                                        Review
-                                    </Link>
+                                    <Link to={`/expenses/${expense.id}`} className="btn btn--primary">Review</Link>
                                 </div>
                             </div>
                         ))}
@@ -132,40 +105,48 @@ export default function DashboardPage() {
             )}
 
             {/* Recent Expenses */}
-            <section>
+            <section className="dashboard-section">
                 <div className="section-header">
                     <h3 className="section-title">Recent Expenses</h3>
-                    <Link to="/expenses" className="text-sm font-bold text-primary hover:underline">View All</Link>
+                    <Link to="/expenses" className="link-action">View All</Link>
                 </div>
 
-                {expenses.length === 0 ? (
+                {recent.length === 0 ? (
                     <EmptyState
                         title="No expenses yet"
-                        description="Create your first expense request to get started."
+                        description={
+                            isAdmin
+                                ? 'Expenses appear here once your team submits them.'
+                                : 'Create your first expense request to get started.'
+                        }
                         action={
-                            <Link to="/expenses/new" className="bg-primary text-white px-4 py-2 rounded-lg font-bold text-sm">
-                                Create Expense
-                            </Link>
+                            isAdmin ? (
+                                <Link to="/admin/users" className="btn btn--primary">Invite your team</Link>
+                            ) : (
+                                <Link to="/expenses/new" className="btn btn--primary">Create Expense</Link>
+                            )
                         }
                     />
                 ) : (
                     <div className="recent-list">
-                        {expenses.slice(0, 5).map((expense) => (
-                            <button
+                        {recent.map((expense) => (
+                            <Link
                                 key={expense.id}
-                                type="button"
+                                to={`/expenses/${expense.id}`}
                                 className="recent-item recent-item-button"
-                                onClick={() => navigate(`/expenses/${expense.id}`)}
                             >
                                 <div className="item-left">
                                     <span className="item-amount">{expense.amountFormatted}</span>
-                                    <span className="item-category">{expense.category}</span>
+                                    <span className="item-category">
+                                        {expense.category}
+                                        {isAdmin && ` • ${expense.submitterLabel}`}
+                                    </span>
                                 </div>
                                 <div className="item-right">
                                     <StatusBadge status={expense.approvalState} />
                                     <div className="item-date">{expense.createdAtLabel}</div>
                                 </div>
-                            </button>
+                            </Link>
                         ))}
                     </div>
                 )}

@@ -1,12 +1,16 @@
-import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Suspense, useState } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
+import { ErrorBoundary } from './ErrorBoundary';
 import { Sidebar } from './Sidebar';
+import { Loader } from './Loader';
+import { getDisplayName } from '../adapters/person';
 import { useAuthStore } from '../store/useAuthStore';
 import './Layout.css';
 
 export const Layout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const { user } = useAuthStore();
+    const { pathname } = useLocation();
 
     const toggleSidebar = () => setIsSidebarOpen((open) => !open);
     const closeSidebar = () => setIsSidebarOpen(false);
@@ -23,13 +27,17 @@ export const Layout = () => {
                         onClick={toggleSidebar}
                         aria-label="Toggle navigation"
                     >
-                        <span className="material-symbols-outlined">menu</span>
+                        <span className="material-symbols-outlined" aria-hidden="true">menu</span>
                     </button>
                     <div className="layout-header-title">
-                        Hello, {user?.email.split('@')[0] ?? 'there'}
+                        Hello, {user ? getDisplayName(user) : 'there'}
                     </div>
                 </header>
-                <Outlet />
+                <ErrorBoundary resetKey={pathname}>
+                    <Suspense fallback={<Loader />}>
+                        <Outlet />
+                    </Suspense>
+                </ErrorBoundary>
             </main>
         </div>
     );

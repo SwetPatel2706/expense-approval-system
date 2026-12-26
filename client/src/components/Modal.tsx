@@ -32,11 +32,11 @@ export const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
         <div className="modal-overlay" onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
         }}>
-            <div className="modal-content">
+            <div className="modal-content" role="dialog" aria-modal="true" aria-label={title}>
                 <div className="modal-header">
                     <h3 className="modal-title">{title}</h3>
-                    <button className="modal-close" onClick={onClose}>
-                        <span className="material-symbols-outlined">close</span>
+                    <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+                        <span className="material-symbols-outlined" aria-hidden="true">close</span>
                     </button>
                 </div>
                 <div className="modal-body">

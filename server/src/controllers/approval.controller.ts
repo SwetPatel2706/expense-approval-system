@@ -1,41 +1,32 @@
 import type { Request, Response } from "express";
 import { asyncHandler } from "../middlewares/async-handler.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
-import { AppError } from "../errors/app-error.js";
-import { ERROR_CODE } from "../errors/error-codes.js";
-import { z } from "zod";
 import * as approvalService from "../services/approval.service.js";
 import * as approvalReadService from "../services/approval-read.service.js";
-import { actOnApprovalSchema } from "../schemas/approval.schema.js";
+import { getExpenseDetail } from "../services/expense-read.service.js";
+import { listPendingQuery } from "../schemas/list.schema.js";
+import type { ActOnApprovalBody } from "../schemas/approval.schema.js";
 
 /**
  * GET /approvals/pending
- * List all pending approvals for the current user (based on their role).
+ * One page of the expenses waiting for the current user's decision.
  */
 export const getPendingApprovals = asyncHandler(
     async (req: Request, res: Response) => {
-        const expenses = await approvalReadService.getPendingApprovals(req.auth);
-        res.status(HTTP_STATUS.OK).json(expenses);
+        const query = listPendingQuery.parse(req.query);
+        const page = await approvalReadService.getPendingApprovals(query, req.auth);
+        res.status(HTTP_STATUS.OK).json(page);
     }
 );
 
 /**
  * GET /approvals/history/:expenseId
- * Get the approval history for an expense.
+ * Get an expense with its approval history. Same response as GET /expenses/:id.
  */
 export const getApprovalHistory = asyncHandler(
     async (req: Request, res: Response) => {
         const { expenseId } = req.params;
-        const expense = await approvalReadService.getApprovalHistory(expenseId as string, req.auth);
-
-        if (!expense) {
-            throw new AppError(
-                "Expense not found or access denied",
-                HTTP_STATUS.NOT_FOUND,
-                ERROR_CODE.RESOURCE_NOT_FOUND
-            );
-        }
-
+        const expense = await getExpenseDetail(expenseId as string, req.auth);
         res.status(HTTP_STATUS.OK).json(expense);
     }
 );
@@ -47,14 +38,9 @@ export const getApprovalHistory = asyncHandler(
 export const actOnApproval = asyncHandler(
     async (req: Request, res: Response) => {
         const { expenseId } = req.params;
-        // Validation handled by validate(actOnApprovalSchema) middleware
-        type ActOnApprovalBody = z.infer<typeof actOnApprovalSchema>;
-        const { action, comment } = req.body as ActOnApprovalBody;
-
         const updatedExpense = await approvalService.actOnExpenseApproval(
             expenseId as string,
-            action,
-            comment,
+            req.body as ActOnApprovalBody,
             req.auth
         );
 

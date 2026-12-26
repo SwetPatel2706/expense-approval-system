@@ -89,9 +89,6 @@
 /* Field */
 .auth-field { display: flex; flex-direction: column; gap: 0.5rem; }
 .auth-label  { font-size: 14px; font-weight: 600; color: #191b23; line-height: 1; }
-.auth-label-row { display: flex; justify-content: space-between; align-items: center; }
-.auth-forgot { font-size: 14px; font-weight: 600; color: #0046bb; text-decoration: none; }
-.auth-forgot:hover { text-decoration: underline; }
 
 /* Input */
 .auth-input-wrapper { position: relative; display: flex; align-items: center; }
@@ -126,18 +123,6 @@
 }
 .auth-toggle-visibility:hover { color: #191b23; }
 .auth-toggle-visibility .material-symbols-outlined { font-size: 20px; }
-
-/* Checkbox / Remember / Terms */
-.auth-checkbox {
-    width: 16px; height: 16px;
-    accent-color: #0046bb; cursor: pointer;
-    flex-shrink: 0; border-radius: 4px;
-}
-.auth-remember { display: flex; align-items: center; gap: 0.5rem; }
-.auth-remember-label { font-size: 14px; color: #434655; cursor: pointer; user-select: none; }
-.auth-terms { display: flex; align-items: flex-start; gap: 0.75rem; margin-top: 0.25rem; }
-.auth-terms .auth-checkbox { margin-top: 2px; }
-.auth-terms-label { font-size: 14px; color: #434655; cursor: pointer; line-height: 1.5; }
 
 /* Password strength */
 .auth-strength { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
@@ -210,21 +195,12 @@
 /* Footer */
 .auth-footer { margin-top: 1.5rem; text-align: center; }
 .auth-footer-text { font-size: 14px; color: #434655; margin: 0; }
+.auth-footer-text + .auth-footer-text { margin-top: 0.5rem; }
 .auth-link { font-weight: 600; color: #0046bb; text-decoration: none; }
 .auth-link:hover { text-decoration: underline; }
-
-/* Help link (register) */
-.auth-help-link {
-    position: fixed; bottom: 1rem; right: 1rem;
-    display: flex; align-items: center; gap: 0.375rem;
-    font-size: 14px; color: #434655; text-decoration: none;
-    transition: color 0.15s; z-index: 10;
-}
-.auth-help-link:hover { color: #0046bb; }
-.auth-help-link .material-symbols-outlined { font-size: 20px; }
+.auth-link--button { padding: 0; border: none; background: none; font-size: inherit; font-family: inherit; cursor: pointer; }
 
 /* Responsive */
 @media (max-width: 480px) {
     .auth-card { padding: 1.5rem 1.25rem; }
-    .auth-help-link { display: none; }
 }

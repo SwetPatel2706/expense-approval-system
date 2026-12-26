@@ -2,13 +2,37 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', 'db'];
+
+// Seeding creates accounts with a published password and resets the passwords of
+// existing demo users, so a remote database needs an explicit opt-in.
+function assertSafeToSeed() {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error('DATABASE_URL is not set');
+  const { hostname } = new URL(url);
+  if (!LOCAL_HOSTS.includes(hostname) && process.env.ALLOW_REMOTE_SEED !== 'yes') {
+    throw new Error(
+      `Refusing to seed the remote database at ${hostname}. ` +
+        'Set ALLOW_REMOTE_SEED=yes if it really is a disposable one.'
+    );
+  }
+}
+
 const prisma = new PrismaClient();
 
 const BCRYPT_ROUNDS = 10;
 
 async function main() {
+  assertSafeToSeed();
+
   // Hash the shared demo password once
   const passwordHash = await bcrypt.hash('password123', BCRYPT_ROUNDS);
+
+  await prisma.company.upsert({
+    where: { id: 'company-0001' },
+    update: {},
+    create: { id: 'company-0001', name: 'Demo Company' },
+  });
 
   // -----------------------------
   // Seed Users (idempotent)

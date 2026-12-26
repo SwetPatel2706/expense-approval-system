@@ -1,24 +1,27 @@
 // server/src/server.ts
 
-import { env } from './config/env.config.js';
-// import 'dotenv/config';
-import app from './app.js';
+import { env } from "./config/env.config.js";
+import app from "./app.js";
+import prisma from "./db.js";
+import { logger } from "./logger.js";
+import { getConfigWarnings } from "./config/config-warnings.js";
 
-const PORT = process.env.PORT || 5001;
+for (const warning of getConfigWarnings(env)) logger.warn(warning);
 
-// Validate DATABASE_URL is set before starting server
-if (!process.env.DATABASE_URL) {
-  console.error('❌ ERROR: DATABASE_URL is not set in .env file');
-  console.error('Please create a .env file in the server directory with:');
-  console.error('DATABASE_URL=postgresql://username:password@localhost:5432/expense_db');
-  process.exit(1);
+const server = app.listen(env.PORT, (error?: Error) => {
+  if (error) {
+    logger.fatal({ err: error }, `Could not listen on port ${env.PORT}`);
+    process.exit(1);
+  }
+  logger.info(`Server running on port ${env.PORT}`);
+});
+
+// Finish in-flight requests before exiting (docker stop, Ctrl+C).
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    server.close(async () => {
+      await prisma.$disconnect();
+      process.exit(0);
+    });
+  });
 }
-
-app.get('/', (req, res) => {
-  res.send('Welcome to the Expense Approval System API');
-});
-
-app.listen(PORT, () => {
-  console.log(`✅ Server running on port ${PORT}`);
-  console.log(`📊 Database: ${process.env.DATABASE_URL ? 'Configured' : 'Not configured'}`);
-});

@@ -1,45 +1,41 @@
 import type { Request, Response } from "express";
 import { asyncHandler } from "../middlewares/async-handler.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
-import { AppError } from "../errors/app-error.js";
-import { ERROR_CODE } from "../errors/error-codes.js";
-import { z } from "zod";
-// FLAG: Naming inconsistency - `expensesService` (plural) vs `expenseReadService` (singular)
-// Consider unifying to singular in a future refactor phase.
-import * as expensesService from "../services/expense.service.js";
+import * as expenseService from "../services/expense.service.js";
 import * as expenseReadService from "../services/expense-read.service.js";
 import * as approvalService from "../services/approval.service.js";
-import { createExpenseSchema } from "../schemas/expense.schema.js";
+import { listExpensesQuery } from "../schemas/list.schema.js";
+import type { CreateExpenseBody, UpdateExpenseBody } from "../schemas/expense.schema.js";
 
 /**
  * GET /expenses
- * List all expenses visible to the current user.
+ * One page of the expenses visible to the current user.
  */
 export const getExpenses = asyncHandler(
   async (req: Request, res: Response) => {
-    const expenses = await expenseReadService.listExpenses(req.auth);
-    res.status(HTTP_STATUS.OK).json(expenses);
+    const query = listExpensesQuery.parse(req.query);
+    res.status(HTTP_STATUS.OK).json(await expenseReadService.listExpenses(query, req.auth));
+  }
+);
+
+/**
+ * GET /expenses/summary
+ * Counts and totals for the dashboard.
+ */
+export const getExpenseSummary = asyncHandler(
+  async (req: Request, res: Response) => {
+    res.status(HTTP_STATUS.OK).json(await expenseReadService.getExpenseSummary(req.auth));
   }
 );
 
 /**
  * GET /expenses/:id
- * Get a specific expense by ID.
- * Uses expense-read service to allow approvers to see expenses they don't own.
+ * Get a specific expense with its approval history.
  */
 export const getExpenseById = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = req.params;
-    const expense = await expenseReadService.getExpenseById(id as string, req.auth);
-
-    if (!expense) {
-      throw new AppError(
-        "Expense not found",
-        HTTP_STATUS.NOT_FOUND,
-        ERROR_CODE.RESOURCE_NOT_FOUND
-      );
-    }
-
+    const expense = await expenseReadService.getExpenseDetail(id as string, req.auth);
     res.status(HTTP_STATUS.OK).json(expense);
   }
 );
@@ -50,16 +46,34 @@ export const getExpenseById = asyncHandler(
  */
 export const createExpense = asyncHandler(
   async (req: Request, res: Response) => {
-    // Validation handled by validate(createExpenseSchema) middleware
-    type CreateExpenseBody = z.infer<typeof createExpenseSchema>;
-    const { amount, currency, category } = req.body as CreateExpenseBody;
+    const expense = await expenseService.createExpense(req.body as CreateExpenseBody, req.auth);
+    res.status(HTTP_STATUS.CREATED).json(expense);
+  }
+);
 
-    const expense = await expensesService.createExpense(
-      { amount, currency, category },
+/**
+ * PATCH /expenses/:id
+ * Edit a draft.
+ */
+export const updateExpense = asyncHandler(
+  async (req: Request, res: Response) => {
+    const expense = await expenseService.updateExpense(
+      req.params.id as string,
+      req.body as UpdateExpenseBody,
       req.auth
     );
+    res.status(HTTP_STATUS.OK).json(expense);
+  }
+);
 
-    res.status(HTTP_STATUS.CREATED).json(expense);
+/**
+ * DELETE /expenses/:id
+ * Delete a draft.
+ */
+export const deleteExpense = asyncHandler(
+  async (req: Request, res: Response) => {
+    await expenseService.deleteExpense(req.params.id as string, req.auth);
+    res.sendStatus(HTTP_STATUS.NO_CONTENT);
   }
 );
 
@@ -71,6 +85,17 @@ export const submitExpense = asyncHandler(
   async (req: Request, res: Response) => {
     const { id } = req.params;
     const expense = await approvalService.startApprovalFlow(id as string, req.auth);
+    res.status(HTTP_STATUS.OK).json(expense);
+  }
+);
+
+/**
+ * POST /expenses/:id/withdraw
+ * Take an expense back out of review so it can be corrected.
+ */
+export const withdrawExpense = asyncHandler(
+  async (req: Request, res: Response) => {
+    const expense = await approvalService.withdrawExpense(req.params.id as string, req.auth);
     res.status(HTTP_STATUS.OK).json(expense);
   }
 );

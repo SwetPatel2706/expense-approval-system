@@ -6,27 +6,22 @@ import jwt from "jsonwebtoken";
 import { AppError } from "../errors/app-error.js";
 import { ERROR_CODE } from "../errors/error-codes.js";
 import { HTTP_STATUS } from "../constants/http-status.js";
-import { env } from "../config/env.config.js";
+import { findSessionUser, verifyToken } from "../services/session.service.js";
 import type { AuthRole } from "../auth.types.js";
-import type { TokenPayload } from "../services/auth.service.js";
-
-const ALLOWED_ROLES: ReadonlySet<AuthRole> = new Set([
-  "EMPLOYEE",
-  "MANAGER",
-  "ADMIN",
-]);
 
 /**
  * JWT authentication middleware.
  *
  * Reads `Authorization: Bearer <token>` from the request header,
- * verifies the token using JWT_SECRET, and populates `req.auth`
- * with the verified payload.
+ * verifies the token using JWT_SECRET, then loads the user so that `req.auth`
+ * reflects the current role and company. Deactivated users and role changes
+ * therefore take effect immediately instead of when the token expires.
  *
  * Throws AUTH_UNAUTHORIZED (401) if the header is missing.
- * Throws AUTH_INVALID_TOKEN (401) if the token is malformed or expired.
+ * Throws AUTH_INVALID_TOKEN (401) if the token is malformed or expired, or if
+ * the account was deactivated or its password changed since.
  */
-export function authMiddleware(req: Request, _res: Response, next: NextFunction) {
+export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -39,9 +34,9 @@ export function authMiddleware(req: Request, _res: Response, next: NextFunction)
 
   const token = authHeader.slice(7); // strip "Bearer "
 
-  let payload: TokenPayload;
+  let payload: ReturnType<typeof verifyToken>;
   try {
-    payload = jwt.verify(token, env.JWT_SECRET) as TokenPayload;
+    payload = verifyToken(token);
   } catch (err) {
     const message =
       err instanceof jwt.TokenExpiredError
@@ -55,22 +50,23 @@ export function authMiddleware(req: Request, _res: Response, next: NextFunction)
     );
   }
 
-  // Validate the role embedded in the token
-  const role = payload.role as AuthRole;
-  if (!ALLOWED_ROLES.has(role)) {
+  const user = await findSessionUser(payload);
+  if (!user) {
     throw new AppError(
-      "Token contains an unrecognised role",
+      "Your session has ended. Please sign in again.",
       HTTP_STATUS.UNAUTHORIZED,
       ERROR_CODE.AUTH_INVALID_TOKEN
     );
   }
 
   req.auth = {
-    userId: payload.sub,
-    email: payload.email,
-    companyId: payload.companyId,
-    role,
+    userId: user.id,
+    email: user.email,
+    companyId: user.companyId,
+    role: user.role,
   };
+
+  res.locals["user"] = user;
 
   next();
 }

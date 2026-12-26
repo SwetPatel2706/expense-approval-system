@@ -18,7 +18,7 @@ export const useToastStore = create<ToastState>((set) => ({
     toasts: [],
 
     addToast: (message: string, type: ToastType = 'info') => {
-        const id = Math.random().toString(36).substring(7);
+        const id = crypto.randomUUID();
         set((state) => ({
             toasts: [...state.toasts, { id, message, type }],
         }));

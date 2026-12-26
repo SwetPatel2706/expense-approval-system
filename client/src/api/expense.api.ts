@@ -1,27 +1,32 @@
 import { fetchClient } from './client';
-import type { Expense } from '../types';
+import { toQuery } from './http';
+import type { ApprovalState, Expense, ExpenseDetail, ExpenseSummary, Page } from '../types';
 
-export interface CreateExpensePayload {
+export interface ExpensePayload {
     amount: number;
     currency: string;
     category: string;
 }
 
 export const expenseApi = {
-    getExpenses: (): Promise<Expense[]> =>
-        fetchClient<Expense[]>('/expenses'),
+    getExpenses: (params: { state?: ApprovalState; cursor?: string; limit?: number } = {}) =>
+        fetchClient<Page<Expense>>(`/expenses${toQuery(params)}`),
 
-    getExpenseById: (id: string): Promise<Expense> =>
-        fetchClient<Expense>(`/expenses/${id}`),
+    getSummary: () => fetchClient<ExpenseSummary>('/expenses/summary'),
 
-    createExpense: (data: CreateExpensePayload): Promise<Expense> =>
-        fetchClient<Expense>('/expenses', {
-            method: 'POST',
-            body: JSON.stringify(data),
-        }),
+    /** Includes the approval steps and actions, and what the user may do. */
+    getExpenseById: (id: string) => fetchClient<ExpenseDetail>(`/expenses/${id}`),
 
-    submitExpense: (id: string): Promise<Expense> =>
-        fetchClient<Expense>(`/expenses/${id}/submit`, {
-            method: 'POST',
-        }),
+    createExpense: (data: ExpensePayload) =>
+        fetchClient<Expense>('/expenses', { method: 'POST', body: JSON.stringify(data) }),
+
+    updateExpense: (id: string, data: ExpensePayload) =>
+        fetchClient<Expense>(`/expenses/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+    deleteExpense: (id: string) => fetchClient<void>(`/expenses/${id}`, { method: 'DELETE' }),
+
+    submitExpense: (id: string) => fetchClient<Expense>(`/expenses/${id}/submit`, { method: 'POST' }),
+
+    /** Takes the expense back out of review, as a draft. */
+    withdrawExpense: (id: string) => fetchClient<Expense>(`/expenses/${id}/withdraw`, { method: 'POST' }),
 };

@@ -6,6 +6,11 @@
     overflow-x: hidden;
 }
 
+.detail-header .page-heading {
+    margin-bottom: 0;
+    overflow-wrap: anywhere;
+}
+
 .detail-header {
     display: flex;
     align-items: center;
@@ -24,104 +29,6 @@
     font-weight: 700;
     color: var(--color-slate-900);
     margin-bottom: 1.5rem;
-}
-
-.timeline-item {
-    display: flex;
-    gap: 1.5rem;
-    padding-bottom: 2rem;
-    position: relative;
-}
-
-.timeline-item:last-child {
-    padding-bottom: 0;
-}
-
-.timeline-line {
-    position: absolute;
-    top: 2rem;
-    left: 1rem;
-    bottom: 0;
-    width: 2px;
-    background-color: var(--color-slate-200);
-    z-index: 0;
-}
-
-.timeline-item:last-child .timeline-line {
-    display: none;
-}
-
-.timeline-icon {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 9999px;
-    background-color: var(--color-slate-100);
-    color: var(--color-slate-500);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1;
-    position: relative;
-    border: 2px solid var(--color-white);
-    flex-shrink: 0;
-}
-
-.timeline-icon.completed {
-    background-color: var(--color-success-bg);
-    color: var(--color-success);
-}
-
-.timeline-icon.current {
-    background-color: var(--color-info-bg);
-    color: var(--color-info);
-    box-shadow: 0 0 0 4px var(--color-info-bg);
-}
-
-.timeline-icon.rejected {
-    background-color: var(--color-danger-bg);
-    color: var(--color-danger);
-}
-
-.timeline-content {
-    flex: 1;
-    background-color: var(--color-white);
-    border: 1px solid var(--color-slate-200);
-    padding: 1rem;
-    border-radius: 0.75rem;
-}
-
-.timeline-header {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 0.5rem;
-}
-
-.timeline-role {
-    font-weight: 700;
-    color: var(--color-slate-900);
-    font-size: 0.875rem;
-}
-
-.timeline-date {
-    font-size: 0.75rem;
-    color: var(--color-slate-400);
-}
-
-.timeline-status {
-    display: inline-flex;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--color-slate-600);
-}
-
-.timeline-comment {
-    margin-top: 0.5rem;
-    font-size: 0.875rem;
-    color: var(--color-slate-600);
-    background-color: var(--color-slate-50);
-    padding: 0.75rem;
-    border-radius: 0.5rem;
-    font-style: italic;
 }
 
 /* Detail Grid */
@@ -149,6 +56,11 @@
     border-bottom: none;
 }
 
+.detail-title {
+    margin: 0 0 1rem;
+    font-size: 1.125rem;
+}
+
 .detail-label {
     color: var(--color-slate-500);
     font-weight: 500;
@@ -161,48 +73,18 @@
     font-size: 0.875rem;
 }
 
-.conflict-warning {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 1.25rem;
-    padding: 0.75rem 1rem;
-    background-color: #fefce8;
-    border: 1px solid #fde68a;
-    border-radius: 0.5rem;
-    font-size: 0.875rem;
-    color: #92400e;
-    font-weight: 500;
-}
-
 .action-bar {
     display: flex;
+    flex-wrap: wrap;
     gap: 1rem;
     margin-top: 2rem;
     padding-top: 2rem;
     border-top: 1px solid var(--color-slate-200);
 }
 
-.btn-approve {
-    background-color: var(--color-success);
-    color: white;
-    padding: 0.75rem 1.5rem;
-    border-radius: 0.5rem;
-    font-weight: 700;
-    border: none;
-    cursor: pointer;
+.action-bar .btn {
     flex: 1;
-}
-
-.btn-reject {
-    background-color: var(--color-danger);
-    color: white;
     padding: 0.75rem 1.5rem;
-    border-radius: 0.5rem;
-    font-weight: 700;
-    border: none;
-    cursor: pointer;
-    flex: 1;
 }
 
 @media (max-width: 768px) {
@@ -223,10 +105,6 @@
     .timeline-container {
         margin-top: 2rem;
         padding-top: 1.5rem;
-    }
-
-    .timeline-item {
-        gap: 1rem;
     }
 
     .action-bar {

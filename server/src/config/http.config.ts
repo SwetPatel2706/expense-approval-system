@@ -1,10 +1,15 @@
 // server/src/config/http.config.ts
 
+import { env } from "./env.config.js";
+
 export const httpConfig = {
-  apiPrefix: "/api",
   bodyLimit: "1mb",
-  requestTimeoutMs: 10_000,
+  trustProxy: env.TRUST_PROXY,
   cors: {
-    origin: "*",  // restrict per env when credentials are needed
+    // Auth uses Bearer tokens rather than cookies, so "*" is safe by default.
+    origin:
+      env.CORS_ORIGIN === "*"
+        ? "*"
+        : env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
   },
 };

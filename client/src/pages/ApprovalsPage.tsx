@@ -1,41 +1,65 @@
-import { useNavigate } from 'react-router-dom';
-import { Loader } from '../components/Loader';
+import { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { approvalApi } from '../api/approval.api';
+import { toExpensePage } from '../adapters/expense.adapter';
 import { EmptyState } from '../components/EmptyState';
+import { ErrorState } from '../components/ErrorState';
+import { InlineError } from '../components/InlineError';
+import { Loader } from '../components/Loader';
+import { LoadMore } from '../components/LoadMore';
 import { StatusBadge } from '../components/StatusBadge';
-import { usePendingApprovals } from '../hooks/usePendingApprovals';
+import { useDebounced } from '../hooks/useDebounced';
+import { usePagedData } from '../hooks/usePagedData';
 import './ApprovalsPage.css';
 
 export default function ApprovalsPage() {
-    const navigate = useNavigate();
-    // ✅ Single source of truth: pending approvals from server
-    const { pendingExpenses, loading } = usePendingApprovals();
+    const [search, setSearch] = useState('');
+    const query = useDebounced(search.trim());
 
-    if (loading) return <Loader />;
+    const load = useCallback(
+        async (cursor?: string) => toExpensePage(await approvalApi.getPendingApprovals({ q: query, cursor })),
+        [query],
+    );
+    const { items: expenses, hasMore, loadingMore, error, loadMore, reload } = usePagedData(load);
+    const hasNothingPending = expenses?.length === 0 && !query && !search;
 
     return (
         <div>
-            <header className="mb-6">
-                <h2 className="text-3xl font-black text-slate-900">Pending Approvals</h2>
-                <p className="text-slate-500 mt-1">Review and action expenses assigned to you</p>
+            <header className="page-heading">
+                <h2>Pending Approvals</h2>
+                <p>Review and action expenses waiting for your decision</p>
             </header>
 
-            {/* Search/Filter Bar */}
-            <div className="section-filters">
-                <div className="search-bar">
-                    <span className="material-symbols-outlined search-icon">search</span>
-                    <input
-                        type="text"
-                        className="search-input"
-                        placeholder="Search by User or Amount..."
-                    />
+            {!hasNothingPending && (
+                <div className="section-filters">
+                    <div className="search-bar">
+                        <span className="material-symbols-outlined search-icon" aria-hidden="true">search</span>
+                        <input
+                            type="search"
+                            className="search-input"
+                            placeholder="Search by person, category or exact amount"
+                            maxLength={100}
+                            aria-label="Search pending approvals"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                        />
+                    </div>
                 </div>
-            </div>
+            )}
 
-            {pendingExpenses.length === 0 ? (
+            {!expenses ? (
+                error ? <ErrorState message={error} onRetry={reload} /> : <Loader />
+            ) : hasNothingPending ? (
                 <EmptyState
                     title="All caught up!"
                     description="You have no pending approvals at this time."
                     icon="check_circle"
+                />
+            ) : expenses.length === 0 ? (
+                <EmptyState
+                    title="No matches"
+                    description={`No pending approvals match "${query}".`}
+                    icon="search_off"
                 />
             ) : (
                 <div className="approvals-table-container">
@@ -45,47 +69,36 @@ export default function ApprovalsPage() {
                                 <th>Amount</th>
                                 <th>Category</th>
                                 <th>Submitted By</th>
-                                <th>Current Status</th>
-                                <th>Date</th>
-                                <th className="text-right">Action</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th className="expenses-table-action">Action</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {pendingExpenses.map((expense) => (
-                                <tr
-                                    key={expense.id}
-                                    className="cursor-pointer"
-                                    onClick={() => navigate(`/expenses/${expense.id}`)}
-                                >
-                                    <td>
-                                        <span className="amount-cell">{expense.amountFormatted}</span>
-                                    </td>
-                                    <td>
-                                        <span className="font-medium text-slate-600">{expense.category}</span>
-                                    </td>
+                            {expenses.map((expense) => (
+                                <tr key={expense.id}>
+                                    <td className="expenses-table-amount">{expense.amountFormatted}</td>
+                                    <td>{expense.category}</td>
                                     <td>
                                         <div className="user-cell">
                                             <div className="user-avatar-small">
                                                 {expense.submitterInitials}
                                             </div>
-                                            <div className="user-details">
-                                                <span className="user-details-name">{expense.submitterLabel}</span>
-                                            </div>
+                                            <span className="user-details-name">{expense.submitterLabel}</span>
                                         </div>
                                     </td>
                                     <td>
                                         <StatusBadge status={expense.approvalState} />
                                     </td>
-                                    <td>
-                                        <span className="text-sm text-slate-500">{expense.createdAtLabel}</span>
-                                    </td>
-                                    <td className="text-right" onClick={(e) => e.stopPropagation()}>
-                                        <button
-                                            className="review-btn"
-                                            onClick={() => navigate(`/expenses/${expense.id}`)}
+                                    <td>{expense.createdAtLabel}</td>
+                                    <td className="expenses-table-action">
+                                        <Link
+                                            className="btn btn--primary"
+                                            to={`/expenses/${expense.id}`}
+                                            aria-label={`Review ${expense.amountFormatted} from ${expense.submitterLabel}`}
                                         >
                                             Review
-                                        </button>
+                                        </Link>
                                     </td>
                                 </tr>
                             ))}
@@ -93,6 +106,9 @@ export default function ApprovalsPage() {
                     </table>
                 </div>
             )}
+
+            {expenses && error && <InlineError message={error} onRetry={reload} />}
+            <LoadMore hasMore={hasMore} loading={loadingMore} onClick={loadMore} />
         </div>
     );
 }

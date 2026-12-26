@@ -1,156 +1,137 @@
-import { useEffect, useState } from 'react';
-import { expenseApi } from '../api/expense.api';
-import { toExpenseViewModelList } from '../adapters/expense.adapter';
-import type { ExpenseViewModel } from '../adapters/expense.adapter';
-import type { ApiError } from '../types';
-import { Loader } from '../components/Loader';
-import { StatusBadge } from '../components/StatusBadge';
-import { EmptyState } from '../components/EmptyState';
-import { useToastStore } from '../store/useToastStore';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
 import clsx from 'clsx';
+import { expenseApi } from '../api/expense.api';
+import { getErrorMessage } from '../api/http';
+import { toExpensePage } from '../adapters/expense.adapter';
+import { EmptyState } from '../components/EmptyState';
+import { ErrorState } from '../components/ErrorState';
+import { ExpenseCard } from '../components/ExpenseCard';
+import { InlineError } from '../components/InlineError';
+import { Loader } from '../components/Loader';
+import { LoadMore } from '../components/LoadMore';
+import { usePagedData } from '../hooks/usePagedData';
+import { useAuthStore } from '../store/useAuthStore';
+import { useToastStore } from '../store/useToastStore';
+import type { ApprovalState } from '../types';
 import './ExpensesPage.css';
 
-type FilterType = 'ALL' | 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'REJECTED';
+const FILTER_LABELS: Record<'ALL' | ApprovalState, string> = {
+    ALL: 'All',
+    DRAFT: 'Draft',
+    IN_REVIEW: 'In review',
+    APPROVED: 'Approved',
+    REJECTED: 'Rejected',
+};
+type FilterType = keyof typeof FILTER_LABELS;
 
 export default function ExpensesPage() {
-    const [expenses, setExpenses] = useState<ExpenseViewModel[]>([]);
-    const [loading, setLoading] = useState(true);
+    const user = useAuthStore((s) => s.user);
+    const isAdmin = user?.role === 'ADMIN';
+    const addToast = useToastStore((s) => s.addToast);
     const [filter, setFilter] = useState<FilterType>('ALL');
-    const { addToast } = useToastStore();
-    const navigate = useNavigate();
+    const [submittingId, setSubmittingId] = useState<string | null>(null);
 
-    useEffect(() => {
-        loadExpenses();
-    }, []);
+    const load = useCallback(
+        async (cursor?: string) =>
+            toExpensePage(await expenseApi.getExpenses({ cursor, state: filter === 'ALL' ? undefined : filter })),
+        [filter],
+    );
+    const { items: expenses, hasMore, loadingMore, error, loadMore, reload } = usePagedData(load);
 
-    const loadExpenses = async () => {
+    const handleSubmit = async (id: string) => {
+        setSubmittingId(id);
         try {
-            const dtos = await expenseApi.getExpenses();
-            setExpenses(toExpenseViewModelList(dtos));
-        } catch {
-            addToast('Failed to load expenses', 'error');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleSubmit = async (e: React.MouseEvent, expense: ExpenseViewModel) => {
-        e.preventDefault();
-        e.stopPropagation();
-
-        // isDraft is a cached field from adapter — backend enforces the real guard
-        if (!expense.isDraft) return;
-
-        try {
-            await expenseApi.submitExpense(expense.id);
+            await expenseApi.submitExpense(id);
             addToast('Expense submitted for approval', 'success');
-            loadExpenses();
-        } catch (err: unknown) {
-            const apiErr = err as ApiError;
-            if (apiErr.status === 409) {
-                addToast('Expense already submitted. Refreshing...', 'error');
-                loadExpenses();
-            } else {
-                addToast('Failed to submit expense', 'error');
-            }
+        } catch (err) {
+            addToast(getErrorMessage(err, 'Failed to submit expense'), 'error');
         }
+        await reload();
+        setSubmittingId(null);
     };
 
-    const filteredExpenses = expenses.filter((expense) => {
-        if (filter === 'ALL') return true;
-        return expense.approvalState === filter;
-    });
-
-    const sortedExpenses = [...filteredExpenses].sort(
-        (a, b) => new Date(b.createdAtIso).getTime() - new Date(a.createdAtIso).getTime(),
+    const createLink = (
+        <Link to="/expenses/new" className="btn btn--primary">
+            <span className="material-symbols-outlined" style={{ fontSize: '18px' }} aria-hidden="true">add_circle</span>
+            Create Expense
+        </Link>
     );
 
-    if (loading) return <Loader />;
+    const renderList = () => {
+        if (!expenses) return error ? <ErrorState message={error} onRetry={reload} /> : <Loader />;
+
+        if (expenses.length === 0) {
+            return (
+                <EmptyState
+                    title={filter === 'ALL' ? 'No expenses yet' : `No ${FILTER_LABELS[filter].toLowerCase()} expenses`}
+                    description={
+                        filter !== 'ALL'
+                            ? 'Try another filter.'
+                            : isAdmin
+                                ? 'Expenses appear here once your team submits them.'
+                                : 'Create a new expense to get started.'
+                    }
+                    action={filter === 'ALL' && !isAdmin && createLink}
+                />
+            );
+        }
+
+        return (
+            <>
+                <div className="expenses-list">
+                    {expenses.map((expense) => (
+                        <ExpenseCard
+                            key={expense.id}
+                            expense={expense}
+                            showSubmitter={isAdmin}
+                            onSubmit={
+                                expense.isDraft && expense.ownerId === user?.id
+                                    ? () => handleSubmit(expense.id)
+                                    : undefined
+                            }
+                            isSubmitting={submittingId === expense.id}
+                            disabled={submittingId !== null}
+                        />
+                    ))}
+                </div>
+                {error && <InlineError message={error} onRetry={reload} />}
+                <LoadMore hasMore={hasMore} loading={loadingMore} onClick={loadMore} />
+            </>
+        );
+    };
 
     return (
         <div>
-            <header className="expenses-header">
-                <div className="title-area">
-                    <h2>My Expenses</h2>
-                    <p>Track and manage your reimbursement requests</p>
+            <header className="expenses-header page-heading">
+                <div>
+                    <h2>{isAdmin ? 'Company Expenses' : 'My Expenses'}</h2>
+                    <p>
+                        {isAdmin
+                            ? 'Every expense submitted in your company'
+                            : 'Track and manage your reimbursement requests'}
+                    </p>
                 </div>
-                <Link
-                    to="/expenses/new"
-                    className="bg-primary text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 hover:bg-primary/90 transition-all shadow-lg shadow-primary/25"
-                >
-                    <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>add_circle</span>
-                    Create Expense
-                </Link>
+                {!isAdmin && createLink}
             </header>
 
             <div className="tabs-container">
-                {(['ALL', 'DRAFT', 'IN_REVIEW', 'APPROVED', 'REJECTED'] as FilterType[]).map((f) => (
-                    <button
-                        key={f}
-                        className={clsx('tab-btn', filter === f && 'active')}
-                        onClick={() => setFilter(f)}
-                    >
-                        {f.replace('_', ' ')}
-                    </button>
-                ))}
-            </div>
-
-            {sortedExpenses.length === 0 ? (
-                <EmptyState
-                    title={filter === 'ALL' ? 'No expenses found' : `No ${filter.toLowerCase().replace('_', ' ')} expenses`}
-                    description={filter === 'ALL' ? 'Create a new expense to get started.' : 'Try changing the filter or create a new expense.'}
-                    action={
-                        filter === 'ALL' && (
-                            <Link to="/expenses/new" className="bg-primary text-white px-4 py-2 rounded-lg font-bold text-sm">
-                                Create Expense
-                            </Link>
-                        )
-                    }
-                />
-            ) : (
-                <div className="expenses-list">
-                    {sortedExpenses.map((expense) => (
+                {(Object.keys(FILTER_LABELS) as FilterType[])
+                    .filter((f) => !(isAdmin && f === 'DRAFT'))
+                    .map((f) => (
                         <button
-                            key={expense.id}
+                            key={f}
                             type="button"
-                            className="expense-card"
-                            onClick={() => navigate(`/expenses/${expense.id}`)}
+                            className={clsx('tab-btn', filter === f && 'active')}
+                            aria-pressed={filter === f}
+                            onClick={() => setFilter(f)}
                         >
-                            <div className="expense-card-main">
-                                <div className="expense-card-amount-row">
-                                    <span className="expense-amount">{expense.amountFormatted}</span>
-                                    <StatusBadge status={expense.isDraft ? 'DRAFT' : expense.status} />
-                                </div>
-                                <div className="expense-meta">
-                                    <span className="expense-category">{expense.category}</span>
-                                    <span className="expense-divider">•</span>
-                                    <span className="expense-date">{expense.createdAtLabel}</span>
-                                </div>
-                                <div className="expense-approval">
-                                    <span className="expense-approval-label">Approval</span>
-                                    <StatusBadge
-                                        status={expense.isDraft ? 'PENDING_SUBMISSION' : expense.approvalState}
-                                    />
-                                </div>
-                            </div>
-                            <div className="expense-card-actions">
-                                {expense.isDraft ? (
-                                    <button
-                                        type="button"
-                                        className="submit-pill"
-                                        onClick={(e) => handleSubmit(e, expense)}
-                                    >
-                                        Submit for approval
-                                    </button>
-                                ) : (
-                                    <span className="material-symbols-outlined chevron-icon">chevron_right</span>
-                                )}
-                            </div>
+                            {FILTER_LABELS[f]}
                         </button>
                     ))}
-                </div>
-            )}
+            </div>
+
+            {renderList()}
         </div>
     );
 }

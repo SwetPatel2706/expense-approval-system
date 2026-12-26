@@ -1,68 +1,53 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { approvalApi } from '../api/approval.api';
-import { toExpenseViewModel } from '../adapters/expense.adapter';
-import type { ExpenseViewModel } from '../adapters/expense.adapter';
-import type { ApiError } from '../types';
+import { ApiError, getErrorMessage } from '../api/http';
+
+export type ApprovalOutcome = 'success' | 'conflict' | 'error';
 
 export interface UseApprovalActionResult {
-    act: (action: 'APPROVE' | 'REJECT', comment?: string) => Promise<ExpenseViewModel | null>;
+    act: (stepId: string, action: 'APPROVE' | 'REJECT', comment?: string) => Promise<ApprovalOutcome>;
     loading: boolean;
-    conflict: boolean;
     error: string | null;
+    clearError: () => void;
 }
 
 /**
  * Encapsulates a single approval action (APPROVE | REJECT) for the given expense.
  *
- * Design constraints:
- *  - Accepts null expenseId — returns a safe no-op when the expense hasn't loaded yet.
- *  - Resets conflict + error whenever expenseId changes (prevents stale state leaking
- *    across navigations from Expense A to Expense B).
- *  - 409 Conflict  → sets conflict = true, returns null (buttons should be disabled)
- *  - Other errors  → sets error message, returns null
- *  - On success    → returns mapped ExpenseViewModel; caller is responsible for updating UI.
- *  - No automatic refetch. No mutation of the pending approvals list.
+ *  - 'success'  → the caller should reload the expense and the pending list
+ *  - 'conflict' → 409, someone else acted or the expense changed; the caller should reload too
+ *  - 'error'    → anything else; `error` holds the message and a retry is possible
+ *
+ * The outcome is returned rather than stored, because state set by `act` is not
+ * visible to the function that awaited it until the next render.
  */
-export function useApprovalAction(expenseId: string | null): UseApprovalActionResult {
+export function useApprovalAction(expenseId: string): UseApprovalActionResult {
     const [loading, setLoading] = useState(false);
-    const [conflict, setConflict] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    // Reset transient state when navigating to a different expense
-    useEffect(() => {
-        setConflict(false);
-        setError(null);
-    }, [expenseId]);
-
     const act = async (
+        stepId: string,
         action: 'APPROVE' | 'REJECT',
         comment?: string,
-    ): Promise<ExpenseViewModel | null> => {
-        // Guard: no-op if expenseId is not available yet
-        if (!expenseId) return null;
-
+    ): Promise<ApprovalOutcome> => {
         setLoading(true);
         setError(null);
 
         try {
-            const dto = await approvalApi.actOnApproval(expenseId, {
+            await approvalApi.actOnApproval(expenseId, {
+                stepId,
                 action,
                 comment: comment?.trim() || undefined,
             });
-            return toExpenseViewModel(dto);
+            return 'success';
         } catch (err: unknown) {
-            const apiErr = err as ApiError;
-            if (apiErr.status === 409) {
-                // Concurrent action: another user already acted on this expense
-                setConflict(true);
-            } else {
-                setError(`Failed to ${action.toLowerCase()} expense`);
-            }
-            return null;
+            if (err instanceof ApiError && err.status === 409) return 'conflict';
+            setError(getErrorMessage(err, `Failed to ${action.toLowerCase()} expense`));
+            return 'error';
         } finally {
             setLoading(false);
         }
     };
 
-    return { act, loading, conflict, error };
+    return { act, loading, error, clearError: () => setError(null) };
 }

@@ -3,15 +3,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import './LandingPage.css';
 
-interface LandingPageProps {}
-
 const capabilities = [
     { icon: FileCheck2, title: 'Automated workflows', text: 'Route every request through the right approval chain, automatically.' },
     { icon: BarChart3, title: 'Real-time visibility', text: 'See what is pending, approved, and impacting your bottom line.' },
-    { icon: ShieldCheck, title: 'Enterprise security', text: 'Role-based access, SSO-ready controls, and complete audit trails.' },
+    { icon: ShieldCheck, title: 'Access control', text: 'Role-based access, no self-approval, and an audit trail of every decision.' },
 ];
 
-export default function LandingPage(_: LandingPageProps) {
+export default function LandingPage() {
     const [menuOpen, setMenuOpen] = useState(false);
 
     return (
@@ -46,14 +44,14 @@ export default function LandingPage(_: LandingPageProps) {
             <main>
                 <section className="landing-hero" id="product">
                     <div className="hero-copy">
-                        <div className="eyebrow"><span>✦</span> Trusted by modern finance teams</div>
+                        <div className="eyebrow"><span>✦</span> Two approvals, one clear trail</div>
                         <h1>Manage spend with <em>absolute precision.</em></h1>
-                        <p>Empower your team with a workflow-driven approval system designed for scale. Compliance, visibility, and control in one unified platform.</p>
+                        <p>A workflow-driven approval system for your team. Submit expenses, review them in order, and always know where each one stands.</p>
                         <div className="hero-actions">
                             <Link className="landing-button" to="/register">Get started <ArrowRight size={18} /></Link>
                             <a className="landing-button landing-button--outline" href="#features">Explore the platform</a>
                         </div>
-                        <div className="hero-proof"><CheckCircle2 size={17} /> No credit card required <span>·</span> <LockKeyhole size={16} /> Bank-level security</div>
+                        <div className="hero-proof"><CheckCircle2 size={17} /> No credit card required <span>·</span> <LockKeyhole size={16} /> Data kept separate per company</div>
                     </div>
                     <div className="hero-visual" aria-label="Nexus expense approval dashboard preview">
                         <div className="visual-glow" />
@@ -68,13 +66,13 @@ export default function LandingPage(_: LandingPageProps) {
                     </div>
                 </section>
 
-                <section className="trusted-strip"><span>Trusted by teams at</span><b>ACME CORP</b><b>GLOBEX</b><b>SOYLENT</b><b>INITECH</b><b>VECO</b></section>
+                <section className="trusted-strip"><span>Every request gets</span><b>MANAGER REVIEW</b><b>ADMIN REVIEW</b><b>A FULL HISTORY</b></section>
 
-                <section className="feature-section" id="features"><div className="section-intro"><div className="eyebrow">BUILT FOR CONTROL</div><h2>The core of enterprise spend</h2><p>Everything your finance team needs to move quickly, stay compliant, and make better decisions.</p></div><div className="capability-grid">{capabilities.map(({ icon: Icon, title, text }) => <article className="capability-card" key={title}><div className="capability-icon"><Icon size={21} /></div><h3>{title}</h3><p>{text}</p><a href="#security">Learn more <ChevronRight size={15} /></a></article>)}</div></section>
+                <section className="feature-section" id="features"><div className="section-intro"><div className="eyebrow">BUILT FOR CONTROL</div><h2>The core of enterprise spend</h2><p>What your team needs to submit, review and track expenses.</p></div><div className="capability-grid">{capabilities.map(({ icon: Icon, title, text }) => <article className="capability-card" key={title}><div className="capability-icon"><Icon size={21} /></div><h3>{title}</h3><p>{text}</p><a href="#security">Learn more <ChevronRight size={15} /></a></article>)}</div></section>
 
-                <section className="workflow-section" id="security"><div className="workflow-card"><div className="workflow-panel"><div className="panel-top"><b><ScanLine size={16} /> New expense submission</b><span>Draft</span></div><div className="input-row"><div><small>AMOUNT</small><b>$ 0.00</b></div><div><small>CURRENCY</small><b>USD · US Dollar</b></div></div><div className="input-wide"><small>CATEGORY</small><b>Select a category</b></div><div className="upload-box">↥<span>Upload receipt</span><small>PNG, JPG or PDF up to 10MB</small></div><div className="panel-buttons"><button>Save draft</button><button>Submit</button></div></div><div className="workflow-copy"><div className="eyebrow">FRICTIONLESS SUBMISSION</div><h2>Create expenses in seconds.</h2><p>Employees can upload receipts via mobile or web. Nexus extracts the details, converts currencies, and routes the request automatically.</p><ul><li><Check size={16} /> AI-powered receipt scanning</li><li><Check size={16} /> Automatic currency conversion</li><li><Check size={16} /> Policy checks before submission</li></ul></div></div></section>
+                <section className="workflow-section" id="security"><div className="workflow-card"><div className="workflow-panel"><div className="panel-top"><b><ScanLine size={16} /> New expense submission</b><span>Draft</span></div><div className="input-row"><div><small>AMOUNT</small><b>$ 0.00</b></div><div><small>CURRENCY</small><b>USD · US Dollar</b></div></div><div className="input-wide"><small>CATEGORY</small><b>Select a category</b></div><div className="input-wide"><small>APPROVAL CHAIN</small><b>Manager → Admin</b></div><div className="panel-buttons"><button>Save draft</button><button>Submit</button></div></div><div className="workflow-copy"><div className="eyebrow">FRICTIONLESS SUBMISSION</div><h2>Create expenses in seconds.</h2><p>Employees enter an amount, currency and category on mobile or web. Nexus routes the request to the right people automatically.</p><ul><li><Check size={16} /> Drafts stay private until submitted</li><li><Check size={16} /> Totals per currency, never mixed</li><li><Check size={16} /> Withdraw and correct while in review</li></ul></div></div></section>
 
-                <section className="cta-section" id="pricing"><div className="eyebrow">READY WHEN YOU ARE</div><h2>Bring clarity to every dollar.</h2><p>Join finance teams building a faster, more accountable way to manage expenses.</p><Link className="landing-button" to="/register">Register your company <ArrowRight size={17} /></Link><Link className="text-link" to="/login">Already have an account? Log in</Link></section>
+                <section className="cta-section" id="pricing"><div className="eyebrow">READY WHEN YOU ARE</div><h2>Bring clarity to every dollar.</h2><p>A faster, more accountable way to manage expenses.</p><Link className="landing-button" to="/register">Register your company <ArrowRight size={17} /></Link><Link className="text-link" to="/login">Already have an account? Log in</Link></section>
             </main>
             <footer className="landing-footer"><Link to="/" className="landing-brand"><span className="landing-brand-mark"><Sparkles size={16} /></span><span>Nexus</span></Link><span>© 2026 Nexus Enterprise. Spend smarter.</span><div><a href="#product">Product</a><a href="#security">Security</a><a href="#features">Resources</a></div></footer>
         </div>
